@@ -2364,12 +2364,13 @@ function renderHealth(el){
   el.innerHTML=h;
 }
 // ── COACH DOC ──
-// This week's numbers (Mon → today) in a Google Doc that the Claude coach project reads with
+// The last 12 weeks of numbers (day by day, plus a summary per week) in a Google Doc that the Claude coach project reads with
 // its Google Drive connector; history lives in the project itself. drive.file only lets Daybook
 // see files it made. Its own token, because Google Health refuses tokens carrying other scopes.
-const COACH_DOC_NAME='Daybook – this week (for my coach)';
+const COACH_DOC_NAME='Daybook – recent history (for my coach)';
+const COACH_OLD_NAMES=['Daybook – this week (for my coach)']; // earlier name: still found, then renamed
 const COACH_DOC_SCOPE='https://www.googleapis.com/auth/drive.file';
-const COACH_INSTRUCTION=`At the start of every chat, use the Google Drive connector to find and read the Google Doc "${COACH_DOC_NAME}". It has my Fitbit numbers for the current week so far, updated automatically by my Daybook app. Use it together with the history in this project.`;
+const COACH_INSTRUCTION=`At the start of every chat, use the Google Drive connector to find and read the Google Doc "${COACH_DOC_NAME}". It has my Fitbit numbers day by day for the last 12 weeks (including today so far), with a summary for each week, updated automatically by my Daybook app. Use it together with the history in this project.`;
 let coachDocBusy=false;
 function getCoachDocToken(){try{const t=JSON.parse(localStorage.getItem('journal_coachdoc_tok')||'null');if(t&&t.exp>Date.now())return t.tok;}catch(e){}return null;}
 function coachDocOn(){return !!localStorage.getItem(`journal_coachdoc_on_${currentUser}`);}
@@ -2422,28 +2423,36 @@ function healthDayLine(d,k){
 function coachWeekText(){
   const days=healthData().days,now=new Date(),today=dkey(now),mon=parseKey(weekMonday(now));
   const fd=k=>parseKey(k).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-  const keys=[];for(let d=mon;dkey(d)<=today;d=addDays(d,1))keys.push(dkey(d));
-  const out=[
-    'DAYBOOK – THIS WEEK SO FAR',
-    `Week of ${fd(keys[0])} – ${fd(dkey(addDays(mon,6)))} ${mon.getFullYear()}. Last updated ${now.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}.`,
-    "From my Fitbit via Google Health, written automatically by my Daybook app. Today isn't over, so today's activity numbers are partial (sleep is last night's).",
-    '',
-    'DAY BY DAY'
-  ];
-  out.splice(3,0,`Goal: a ${DEFICIT_GOAL} kcal calorie deficit every day (calories burned minus calories eaten).`);
-  keys.forEach(k=>out.push(`${fd(k)}${k===today?' (today, so far)':''}: ${healthDayLine(days[k]||{},k)||'no data'}`));
+  const fs=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const WEEKS=12;
   const vals=(ks,f)=>ks.map(k=>(days[k]||{})[f]).filter(v=>v!=null);
   const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>Math.round(sum(a)/a.length);
-  const full=keys.filter(k=>k!==today),st=vals(full,'steps'),am=vals(full,'activeMin'),sl=vals(keys,'sleepMin'),hr=vals(keys,'rhr'),kg=healthLatest(days,'kg',today);
-  const tot=[];
-  if(st.length)tot.push(`Steps: ${avg(st).toLocaleString('en-GB')} a day on average over ${st.length} full day${st.length>1?'s':''}`);
-  if(am.length)tot.push(`Active minutes: ${sum(am)} in total, ${avg(am)} a day on average (full days)`);
-  if(sl.length)tot.push(`Sleep: ${fmtHM(avg(sl))} a night on average over ${sl.length} night${sl.length>1?'s':''}`);
-  if(hr.length)tot.push(`Resting heart rate: ${avg(hr)} bpm on average`);
-  if(kg)tot.push(`Weight: ${kg.v} kg (last logged ${fd(kg.date)})`);
-  const defs=full.map(k=>{const b=(days[k]||{}).kcal,a=healthEaten(k);return b!=null&&a!=null?b-a:null;}).filter(v=>v!=null);
-  if(defs.length)tot.push(`Calorie deficit: ${avg(defs)} kcal a day on average, goal met on ${defs.filter(v=>v>=DEFICIT_GOAL).length} of ${defs.length} logged day${defs.length>1?'s':''}`);
-  if(tot.length)out.push('','WEEK SO FAR',...tot);
+  const wk=[];for(let w=0;w<WEEKS;w++){const m=addDays(mon,-7*w),keys=[];for(let d=m;dkey(d)<=today&&dkey(d)<=dkey(addDays(m,6));d=addDays(d,1))keys.push(dkey(d));wk.push({mon:m,keys});}
+  const out=[
+    'DAYBOOK – RECENT HISTORY (FOR MY COACH)',
+    `Last updated ${now.toLocaleString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}. Today is ${fd(today)} ${now.getFullYear()}.`,
+    "From my Fitbit via Google Health, written automatically by my Daybook app. It covers the last "+WEEKS+" weeks, newest first. Weeks run Monday to Sunday. Today isn't over, so today's activity numbers are partial (sleep is last night's). A missing figure means nothing was recorded.",
+    `Goal: a ${DEFICIT_GOAL} kcal calorie deficit every day (calories burned minus calories eaten).`,
+    '',
+    'WEEK BY WEEK (full days only, today excluded)'
+  ];
+  wk.forEach((w,i)=>{
+    const full=w.keys.filter(k=>k!==today);
+    if(!full.length){out.push(`${i===0?'This week':'Week of '+fs(dkey(w.mon))}: only today so far, see the day-by-day list below`);return;}
+    const bits=[],st=vals(full,'steps'),am=vals(full,'activeMin'),sl=vals(full,'sleepMin'),hr=vals(full,'rhr'),kg=vals(full,'kg');
+    if(st.length)bits.push(`steps ${avg(st).toLocaleString('en-GB')}/day`);
+    if(am.length)bits.push(`active min ${sum(am)} (${avg(am)}/day)`);
+    if(sl.length)bits.push(`sleep ${fmtHM(avg(sl))}/night`);
+    if(hr.length)bits.push(`resting HR ${avg(hr)} bpm`);
+    if(kg.length)bits.push(`weight ${kg[kg.length-1]} kg`);
+    const defs=full.map(k=>{const b=(days[k]||{}).kcal,a=healthEaten(k);return b!=null&&a!=null?b-a:null;}).filter(v=>v!=null);
+    if(defs.length)bits.push(`deficit ${avg(defs)} kcal/day, goal met ${defs.filter(v=>v>=DEFICIT_GOAL).length} of ${defs.length} logged days`);
+    out.push(`${i===0?'This week so far':'Week of '+fs(dkey(w.mon))} (${full.length} day${full.length>1?'s':''}): ${bits.join(' · ')||'no data'}`);
+  });
+  out.push('','DAY BY DAY, NEWEST FIRST');
+  wk.forEach(w=>w.keys.slice().reverse().forEach(k=>out.push(`${fd(k)}${k===today?' (today, so far)':''}: ${healthDayLine(days[k]||{},k)||'no data'}`)));
+  const kg=healthLatest(days,'kg',today);
+  if(kg)out.push('','LATEST WEIGHT',`${kg.v} kg (last logged ${fd(kg.date)})`);
   return out.join('\n');
 }
 async function coachDocWrite(manual){
@@ -2457,7 +2466,7 @@ async function coachDocWrite(manual){
     const text=coachWeekText();
     let id=st.id;
     if(!id){
-      const q=encodeURIComponent(`name='${COACH_DOC_NAME}' and trashed=false`);
+      const q=encodeURIComponent('('+[COACH_DOC_NAME].concat(COACH_OLD_NAMES).map(n=>`name='${n}'`).join(' or ')+') and trashed=false');
       const j=await (await coachDocFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`,{headers:auth})).json();
       id=((j.files||[])[0]||{}).id;
     }
@@ -2465,6 +2474,9 @@ async function coachDocWrite(manual){
     if(id){
       try{await coachDocFetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:Object.assign({'Content-Type':'text/plain; charset=UTF-8'},auth),body:text});}
       catch(e){if(!getCoachDocToken())throw e;old=id;id=null;} // gone or can't be rewritten: make a fresh one
+      if(id&&st.name!==COACH_DOC_NAME){ // a doc made under an earlier name: give it the current name
+        try{await coachDocFetch(`https://www.googleapis.com/drive/v3/files/${id}`,{method:'PATCH',headers:Object.assign({'Content-Type':'application/json'},auth),body:JSON.stringify({name:COACH_DOC_NAME})});}catch(e){}
+      }
     }
     if(!id){
       const b='daybook'+Date.now();
@@ -2472,7 +2484,7 @@ async function coachDocWrite(manual){
       id=(await (await coachDocFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:Object.assign({'Content-Type':'multipart/related; boundary='+b},auth),body})).json()).id;
       if(old)coachDocFetch(`https://www.googleapis.com/drive/v3/files/${old}`,{method:'PATCH',headers:Object.assign({'Content-Type':'application/json'},auth),body:JSON.stringify({trashed:true})}).catch(()=>{});
     }
-    setStore(userKey('coachdoc'),{id,written:Date.now(),tried:Date.now(),err:null});
+    setStore(userKey('coachdoc'),{id,name:COACH_DOC_NAME,written:Date.now(),tried:Date.now(),err:null});
     if(manual===true)notify('Coach doc updated ✓',true);
   }catch(e){
     const msg=(e&&e.message)||String(e);
@@ -2501,7 +2513,7 @@ function copyCoachInstruction(){
 }
 function coachDocBodyHTML(){
   const st=userData('coachdoc',{}),s=coachDocState(),err=sessionStorage.getItem('journal_coachdoc_err');
-  const intro=`<div class="graph-sub">Daybook can keep a Google Doc called <b>${esc(COACH_DOC_NAME)}</b> in your Google Drive with this week's numbers, updated in the background. Your coach project in Claude reads it with the Google Drive connector. Daybook can only see files it creates itself.</div>`;
+  const intro=`<div class="graph-sub">Daybook can keep a Google Doc called <b>${esc(COACH_DOC_NAME)}</b> in your Google Drive with your last 12 weeks of numbers, day by day, updated in the background. Your coach project in Claude reads it with the Google Drive connector. Daybook can only see files it creates itself.</div>`;
   // The doc lands in the Drive of whichever Google account Daybook is signed in with, so say which, and where the coach must look.
   const who=currentUserEmail?`<div class="graph-sub">It is written to the Google Drive of <b>${esc(currentUserEmail)}</b>. Your Claude coach project has to use that same Google account for its Google Drive connector, or it won't find the doc.</div>`:'';
   const how=`<details class="hl-how"><summary>What to put in your coach project</summary><div class="graph-sub" style="margin:8px 0 6px">Add this to the project's instructions (once):</div><div class="hl-instr">${esc(COACH_INSTRUCTION)}</div><div style="margin-top:8px"><button class="btn small" onclick="copyCoachInstruction()">Copy</button></div></details>`;
@@ -2516,7 +2528,7 @@ function coachDocBodyHTML(){
   }
   return `<div class="hl-status" style="margin:0 0 8px">${coachDocBusy?'Updating…':st.written?`Doc updated ${healthAgo(st.written)}`:'Not written yet'}${coachDocBusy?'':` · <a onclick="coachDocWrite(true)">Update now</a>`}${st.id?` · <a onclick="window.open('https://docs.google.com/document/d/${esc(st.id)}/edit','_blank')">Open doc</a>`:''}</div>`
     +(st.err?`<div class="hl-err">Last attempt failed: ${esc(st.err)}${st.tried?`\n(${healthAgo(st.tried)})`:''}</div>`:'')
-    +`<div class="graph-sub">Keeping <b>${esc(COACH_DOC_NAME)}</b> up to date with this week's numbers.</div>`+who+how+stop;
+    +`<div class="graph-sub">Keeping <b>${esc(COACH_DOC_NAME)}</b> up to date with your last 12 weeks of numbers.</div>`+who+how+stop;
 }
 
 // ── WORKOUTS ──
