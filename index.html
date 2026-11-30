@@ -457,6 +457,40 @@ input::placeholder,textarea::placeholder{font-style:normal}
 .sp-pill{font-size:.74rem;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;font-variant-numeric:lining-nums}
 .sp-pill.ok{color:#2a7a4a;border-color:#2a7a4a;background:rgba(42,122,74,.08)}
 .sp-pill.miss{color:#a82020;border-color:#a82020;background:rgba(168,32,32,.07)}
+/* ===== IN-APP DIALOGS, UNDO BAR, ACTION SHEET (replace the phone's own alert / confirm / prompt boxes) ===== */
+.dlg-overlay{position:fixed;inset:0;background:rgba(20,14,8,.55);z-index:700;display:flex;align-items:center;justify-content:center;padding:18px}
+.dlg-box{background:var(--bg);color:var(--ink);width:100%;max-width:380px;border-radius:20px;padding:22px 20px 18px;box-shadow:0 24px 70px rgba(0,0,0,.3);font-family:var(--sans);animation:modalIn .18s ease}
+.dlg-title{font-family:var(--serif);font-size:1.3rem;font-weight:700;margin-bottom:6px}
+.dlg-msg{font-size:.94rem;line-height:1.5;color:var(--ink);word-break:break-word}
+.dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.dlg-actions .btn{min-height:44px}
+.btn.danger-solid{background:#a82020;border-color:#a82020;color:#fff}
+.dlg-overlay.sheet{align-items:flex-end;padding:0}
+.sheet-box{max-width:520px;border-radius:20px 20px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetIn .2s ease}
+@keyframes sheetIn{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+.sheet-box .dlg-title{text-align:center;color:var(--muted);font-family:var(--sans);font-size:.82rem;font-weight:600;margin:2px 0 8px}
+.sheet-btn{display:block;width:100%;min-height:52px;border:none;border-top:1px solid var(--line);background:none;font-size:1rem;font-weight:600;color:var(--ink);text-align:center}
+.sheet-btn.danger{color:#a82020}
+.sheet-btn.cancel{color:var(--muted);font-weight:500}
+#undo-wrap{position:fixed;left:0;right:0;bottom:calc(108px + env(safe-area-inset-bottom));z-index:650;display:flex;justify-content:center;pointer-events:none;padding:0 76px 0 14px}
+.undo-toast{pointer-events:auto;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);border-radius:999px;padding:6px 6px 6px 20px;font-family:var(--sans);font-size:.88rem;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.3);animation:toastIn .25s ease;max-width:100%}
+.undo-toast button{min-height:44px;border:1px solid color-mix(in srgb,var(--bg) 45%,transparent);background:transparent;color:var(--bg);border-radius:999px;padding:0 20px;font-weight:700;font-size:.88rem}
+/* ===== COLLAPSIBLE SECTIONS (Health, Style) ===== */
+.acc{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.acc>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:0 16px;min-height:56px;cursor:pointer}
+.acc>summary::-webkit-details-marker{display:none}
+.acc>summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-3px 2px 0 4px;flex-shrink:0;transition:transform .2s}
+.acc[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.acc-t{font-family:var(--serif);font-size:1.2rem;font-weight:700;white-space:nowrap}
+.acc-s{margin-left:auto;font-size:.8rem;color:var(--muted);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-b{padding:2px 16px 16px}
+.hl-sec{font-size:.76rem;font-weight:600;color:var(--muted);margin:18px 2px 8px}
+/* ===== BIGGER TAP TARGETS ===== */
+.icon-btn{position:relative;width:40px;height:40px}
+.icon-btn::after{content:'';position:absolute;inset:-2px}
+.icon-btn.more svg{width:20px;height:20px;fill:currentColor;stroke:none}
+.btn.small{min-height:38px}
+.mic{padding:12px 10px;margin:-12px -8px -12px 0}
 .sp-days{display:flex;gap:6px}
 .sp-dbtn{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:7px 0 6px;font-size:.66rem;color:var(--muted);text-align:center;line-height:1.2}
 .sp-dbtn b{display:block;font-size:1.05rem;font-weight:700;color:var(--ink);font-variant-numeric:lining-nums}
@@ -508,6 +542,8 @@ input::placeholder,textarea::placeholder{font-style:normal}
 
 <div id="modal-root"></div>
 <div id="toast-wrap"></div>
+<div id="undo-wrap"></div>
+<div id="dialog-root"></div>
 
 <script>
 // ── CONSTANTS ──
@@ -566,7 +602,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function getStore(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
-function setStore(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){alert('Storage is full — try removing some photos from older entries.');}}
+function setStore(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){uiAlert('Storage is full — try removing some photos from older entries.',{title:'Out of space'});}}
 function userKey(k){return `journal_${currentUser}_${k}`;}
 function userData(k,d){return getStore(userKey(k),d);}
 function saveData(k,v){setStore(userKey(k),v);scheduleDriveSync();scheduleBkBackup();}
@@ -671,8 +707,8 @@ function enterApp(sub,email,name){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busyNow())healthBoot(true);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDueRemindersForeground();});
 }
-function signOut(){
-  if(!confirm('Sign out? Your journal stays saved on this device and in your Google Drive.'))return;
+async function signOut(){
+  if(!await uiConfirm('Your journal stays saved on this device and in your Google Drive.',{title:'Sign out?',ok:'Sign out'}))return;
   localStorage.removeItem('journal_sess');localStorage.removeItem('journal_drive_tok');
   sessionStorage.removeItem('journal_last_view');
   location.reload();
@@ -753,11 +789,11 @@ async function driveSyncNow(manual){
     if(verdict!=='insync')await pushToDrive();
     await syncPhotoFiles();
     lastSyncAt=Date.now();lastSyncError=null;
-    if(manual){alert('Synced successfully ✓');showView('settings');}
+    if(manual){notify('Synced successfully ✓',true);showView('settings');}
     else if(currentView==='settings')showView('settings');
   }catch(e){
     lastSyncError=(e&&e.message)?e.message:String(e);
-    if(manual)alert('Sync failed: '+lastSyncError);
+    if(manual)notify('Sync failed: '+lastSyncError);
   }
 }
 async function pullAndMerge(){
@@ -926,8 +962,8 @@ function bkDriveBoot(){
   }
   return false;
 }
-function bkDisconnect(){
-  if(!confirm('Disconnect Google Drive backup? The folder you already backed up to keeps its file, but it will stop updating.'))return;
+async function bkDisconnect(){
+  if(!await uiConfirm('The folder you already backed up to keeps its file, but it will stop updating.',{title:'Disconnect Google Drive backup?',ok:'Disconnect',danger:true}))return;
   bkTokenInvalid();
   localStorage.removeItem(`journal_bkdrive_on_${currentUser}`);
   const s=settingsData();
@@ -943,13 +979,13 @@ async function bkFetch(url,opts){
 }
 async function openBkFolderPicker(){
   const token=getBkToken();
-  if(!token){alert('Connect Google Drive first.');return;}
+  if(!token){notify('Connect Google Drive first.');return;}
   bkPickStack=[{id:'root',name:'My Drive'}];
   await renderBkPicker();
 }
 async function renderBkPicker(){
   const token=getBkToken();
-  if(!token){closeModal();alert('Your Google Drive connection expired — reconnect in Settings.');return;}
+  if(!token){closeModal();notify('Your Google Drive connection expired — reconnect in Settings.');return;}
   const cur=bkPickStack[bkPickStack.length-1];
   const q=encodeURIComponent(`'${cur.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
   let items=[];
@@ -986,7 +1022,7 @@ async function bkBackupNow(manual){
   const s=settingsData(),gd=s.gdriveBackup||{};
   if(!gd.enabled||!gd.folderId)return;
   const token=getBkToken();
-  if(!token){if(manual)alert('Reconnect Google Drive backup in Settings.');return;}
+  if(!token){if(manual)notify('Reconnect Google Drive backup in Settings.');return;}
   const body=JSON.stringify({v:1,entries:userData('entries',{}),templates:userData('templates',[]),settings:userData('settings',{}),stars:userData('stars',{}),scorecard:userData('scorecard',{}),workouts:userData('workouts',{}),exported:Date.now()});
   try{
     const auth={headers:{Authorization:'Bearer '+token}};
@@ -1003,10 +1039,10 @@ async function bkBackupNow(manual){
       await bkFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
     }
     lastBkBackupAt=Date.now();lastBkBackupError=null;
-    if(manual){alert('Backed up to Google Drive ✓');showView('settings');}
+    if(manual){notify('Backed up to Google Drive ✓',true);showView('settings');}
   }catch(e){
     lastBkBackupError=e.message;
-    if(manual)alert('Backup failed: '+e.message);
+    if(manual)notify('Backup failed: '+e.message);
   }
 }
 function scheduleBkBackup(){
@@ -1071,7 +1107,7 @@ async function checkDueRemindersForeground(){
   }catch(e){}
 }
 async function requestNotifPermission(){
-  if(!('Notification' in window)){alert('Notifications are not supported in this browser.');return;}
+  if(!('Notification' in window)){notify('Notifications are not supported in this browser.');return;}
   await Notification.requestPermission();
   showView('settings');
   checkDueRemindersForeground();
@@ -1103,7 +1139,7 @@ function toggleReminderDay(v){
 function saveReminder(){
   const r=editingReminder;
   r.label=(r.label||'').trim()||'Journal reminder';
-  if(!r.days.length){alert('Choose at least one day.');return;}
+  if(!r.days.length){notify('Choose at least one day.');return;}
   const s=settingsData();
   const all=(s.reminders||[]).slice();
   const idx=all.findIndex(x=>x.id===r.id);
@@ -1112,14 +1148,26 @@ function saveReminder(){
   editingReminder=null;closeModal();showView('settings');
   if(('Notification' in window)&&Notification.permission==='default')requestNotifPermission();
 }
+function openReminderMenu(id){
+  const r=(settingsData().reminders||[]).find(x=>x.id===id);if(!r)return;
+  uiSheet(r.label||'Reminder',[
+    {label:'Edit',fn:()=>editReminder(id)},
+    {label:r.enabled?'Pause':'Resume',fn:()=>toggleReminder(id)},
+    {label:'Delete',danger:true,fn:()=>deleteReminder(id)}
+  ]);
+}
 function toggleReminder(id){
   const s=settingsData();const all=(s.reminders||[]).map(r=>r.id===id?Object.assign({},r,{enabled:!r.enabled}):r);
   saveSettings({reminders:all});showView('settings');
 }
 function deleteReminder(id){
-  if(!confirm('Delete this reminder?'))return;
-  const s=settingsData();const all=(s.reminders||[]).filter(r=>r.id!==id);
-  saveSettings({reminders:all});showView('settings');
+  const all=settingsData().reminders||[],i=all.findIndex(r=>r.id===id);if(i<0)return;
+  const item=all[i];
+  saveSettings({reminders:all.filter(r=>r.id!==id)});showView('settings');
+  undoable('Reminder deleted',()=>{
+    const a=(settingsData().reminders||[]).slice();a.splice(Math.min(i,a.length),0,item);
+    saveSettings({reminders:a});if(currentView==='settings')showView('settings');
+  });
 }
 
 // ── NAV ──
@@ -1308,17 +1356,21 @@ function stepDay(n){flushDrafts();const d=parseKey(viewDate);d.setDate(d.getDate
 function goToday(){flushDrafts();journalMode=null;viewDate=dkey(new Date());showView('today');}
 function openDay(k){flushDrafts();viewDate=k;showView('today');}
 function deleteDay(k){
-  if(!confirm('Delete this whole entry, including its photos and videos?'))return;
-  const existing=getEntry(k);
+  const existing=getEntry(k);if(!existing)return;
   const all=getEntriesRaw();all[k]={deleted:true,updated:Date.now()};saveData('entries',all);
-  if(existing){
-    (existing.videos||[]).forEach(v=>idbDeleteVideo(v.id).catch(()=>{}));
-    (existing.photos||[]).forEach(p=>{idbDeletePhoto(p.id).catch(()=>{});deleteRemotePhoto(p.id).catch(()=>{});});
-  }
   delete drafts[k];
   // Deleting from the Entries list: stay on the list (redrawn in place, so you keep your spot) instead of jumping to Today.
-  if(currentView==='entries'){renderEntries(document.getElementById('view'));return;}
-  viewDate=dkey(new Date());showView('today');
+  if(currentView==='entries')renderEntries(document.getElementById('view'));
+  else{viewDate=dkey(new Date());showView('today');}
+  undoable('Entry deleted',()=>{
+    putEntry(k,existing);
+    if(currentView==='entries')renderEntries(document.getElementById('view'));
+    else if(currentView==='today'){viewDate=k;showView('today');}
+  },()=>{
+    // Only once it can no longer be undone are the photo and video files removed from this device and Drive.
+    (existing.videos||[]).forEach(v=>idbDeleteVideo(v.id).catch(()=>{}));
+    (existing.photos||[]).forEach(p=>{idbDeletePhoto(p.id).catch(()=>{});deleteRemotePhoto(p.id).catch(()=>{});});
+  });
 }
 
 // ── PHOTOS ──
@@ -1444,17 +1496,17 @@ function videoThumbnail(file){
 }
 async function addVideos(files){
   if(!files||!files.length||currentView!=='today')return;
-  if(!window.indexedDB){alert('Video storage is not supported in this browser.');return;}
+  if(!window.indexedDB){notify('Video storage is not supported in this browser.');return;}
   const k=viewDate,dft=getDraft(k);
   for(const f of Array.from(files)){
-    if(f.size>MAX_VIDEO_BYTES){alert(`"${f.name}" is over 300MB — too large to add.`);continue;}
+    if(f.size>MAX_VIDEO_BYTES){notify(`"${f.name}" is over 300MB — too large to add.`);continue;}
     try{
       const thumb=await videoThumbnail(f);
       const id=uid();
       await idbPutVideo(id,f);
       dft.videos=dft.videos||[];
       dft.videos.push({id,thumb:thumb||'',mime:f.type||'video/mp4',size:f.size,name:f.name||'video'});
-    }catch(e){alert('Could not add that video: '+(e&&e.message?e.message:e));}
+    }catch(e){notify('Could not add that video: '+(e&&e.message?e.message:e));}
   }
   commitDraft(k);renderToday(document.getElementById('view'));
 }
@@ -1479,7 +1531,7 @@ function removeVideo(vid){
 // ── VOICE ──
 let micActive=false,micStopReq=false,micLastStart=0;
 function toggleMic(btn){
-  if(!SR){alert('Voice typing isn’t available in this browser. Try Chrome, or use the microphone key on your on-screen keyboard.');return;}
+  if(!SR){notify('Voice typing isn’t available in this browser. Try Chrome, or use the microphone key on your on-screen keyboard.');return;}
   if(rec){const same=(btn===recBtn);stopMicManual();if(same)return;}
   const wrap=btn.closest('.vfield');const el=wrap&&wrap.querySelector('input,textarea');if(!el)return;
   recEl=el;recBtn=btn;recBase=el.value?el.value.replace(/\s+$/,'')+' ':'';
@@ -1523,7 +1575,7 @@ function micStart(){
 function stopMicManual(){micStopReq=true;micActive=false;if(rec){try{rec.stop();}catch(e){}}micFinish();}
 function stopMic(){if(rec||micActive)stopMicManual();}
 function micFinish(){if(recBtn)recBtn.classList.remove('rec');rec=null;recBtn=null;recEl=null;micActive=false;}
-function micFail(msg){micFinish();alert(msg);}
+function micFail(msg){micFinish();notify(msg);}
 
 // ── ENTRIES (timeline + folded-in calendar) ──
 let entriesTab='list';
@@ -1630,10 +1682,16 @@ function cleanupSeededHabits(){
   saveScorecard({habits:kept,seedCleared:true});
 }
 function clearAllHabits(){
-  if(!(scorecardData().habits||[]).length){closeModal();return;}
-  if(!confirm('Remove all habits from your list? Past scorecards keep their scores.'))return;
+  const old=(scorecardData().habits||[]).slice();
+  if(!old.length){closeModal();return;}
   saveScorecard({habits:[]});
   openHabitsManager();
+  undoable('All habits removed',()=>{saveScorecard({habits:old});restoreHabitViews();});
+}
+// After an undo: bring back whichever habit screens are showing.
+function restoreHabitViews(){
+  if(document.getElementById('modal-root').innerHTML.trim())openHabitsManager();
+  if(currentView==='scorecard'){if(scDraft)renderScorecardRunner(document.getElementById('view'));else refreshScorecard();}
 }
 function refreshScorecard(){renderScorecard(document.getElementById('view'));}
 function isoWeekKey(d){const dt=new Date(d.getFullYear(),d.getMonth(),d.getDate());const day=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-day+3);const firstThu=new Date(dt.getFullYear(),0,4);const wk=1+Math.round(((dt-firstThu)/86400000-3+((firstThu.getDay()+6)%7))/7);return dt.getFullYear()+'-W'+String(wk).padStart(2,'0');}
@@ -1728,7 +1786,7 @@ function startScorecard(editId){
 function cancelScorecardRun(){scDraft=null;renderScorecard(document.getElementById('view'));window.scrollTo(0,0);}
 function saveScorecardRun(){
   if(!scDraft)return;
-  if(!scoreCard(scDraft).rated){alert('Mark at least one habit first.');return;}
+  if(!scoreCard(scDraft).rated){notify('Mark at least one habit first.');return;}
   const d=scorecardData();
   const cards=(d.cards||[]).filter(c=>c.id!==scDraft.id);
   scDraft.at=Date.now();cards.push(scDraft);
@@ -1745,17 +1803,19 @@ function openScorecardInfo(){
     <p style="font-size:.92rem;line-height:1.65;margin-top:8px">Your score is the positives minus the negatives. There’s no passing mark — the point is simply to notice your habits honestly and watch them shift over time.</p>
     <div class="tb-actions"><button class="btn" onclick="closeModal()">Got it</button></div>`,'About the scorecard');
 }
-function scAddHabitPrompt(){
-  const label=prompt('Add a habit or behaviour to track:');
+async function scAddHabitPrompt(){
+  const label=await uiPrompt('Add a habit or behaviour to track.',{title:'New habit',ok:'Add',input:{placeholder:'e.g. Read for 20 minutes'}});
   if(label&&label.trim())addHabit(label.trim());
   if(scDraft)renderScorecardRunner(document.getElementById('view'));else refreshScorecard();
 }
 function addHabit(label){const d=scorecardData();saveScorecard({habits:(d.habits||[]).concat([{id:uid(),label}])});}
 function renameHabit(id,label){const d=scorecardData();saveScorecard({habits:(d.habits||[]).map(h=>h.id===id?Object.assign({},h,{label:(label||'').trim()||h.label}):h)});}
 function deleteHabit(id){
-  if(!confirm('Remove this habit? Past scorecards keep their scores.'))return;
-  const d=scorecardData();saveScorecard({habits:(d.habits||[]).filter(h=>h.id!==id)});
+  const habits=scorecardData().habits||[],i=habits.findIndex(h=>h.id===id);if(i<0)return;
+  const item=habits[i];
+  saveScorecard({habits:habits.filter(h=>h.id!==id)});
   openHabitsManager();
+  undoable('Habit removed',()=>{const a=(scorecardData().habits||[]).slice();a.splice(Math.min(i,a.length),0,item);saveScorecard({habits:a});restoreHabitViews();});
 }
 function openHabitsManager(){
   const d=scorecardData();
@@ -1950,12 +2010,15 @@ let healthDay=null,healthRange=14,healthBusy=false,healthErr=null,healthReturn=f
 function getHealthToken(){try{const t=JSON.parse(localStorage.getItem('journal_health_tok2')||'null');if(t&&t.exp>Date.now())return t.tok;}catch(e){}return null;}
 function healthTokenInvalid(){localStorage.removeItem('journal_health_tok2');}
 function healthOn(){return !!localStorage.getItem(`journal_health_on_${currentUser}`);}
-function healthAuthRedirect(interactive){
+function healthAuthURL(interactive,reconnect){
   const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:location.origin+location.pathname,response_type:'token',scope:HEALTH_SCOPES,state:'daybook_health'});
   if(currentUserEmail)p.set('login_hint',currentUserEmail);
-  p.set('prompt',interactive?'consent':'none');
-  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+p.toString();
+  // A reconnect leaves the prompt out, so Google just re-issues the token instead of showing the consent screen again.
+  if(!interactive)p.set('prompt','none');
+  else if(!reconnect)p.set('prompt','consent');
+  return 'https://accounts.google.com/o/oauth2/v2/auth?'+p.toString();
 }
+function healthAuthRedirect(interactive,reconnect){location.href=healthAuthURL(interactive,reconnect);}
 function checkHealthRedirect(){
   if(!location.hash)return;
   const h=new URLSearchParams(location.hash.slice(1));
@@ -1970,9 +2033,9 @@ function checkHealthRedirect(){
   }
   history.replaceState(null,'',location.pathname+location.search);
 }
-function connectHealth(){sessionStorage.removeItem('journal_health_err');healthAuthRedirect(true);}
-function disconnectHealth(){
-  if(!confirm('Disconnect Fitbit? The numbers already fetched are removed from this device.'))return;
+function connectHealth(reconnect){sessionStorage.removeItem('journal_health_err');healthAuthRedirect(true,!!reconnect);}
+async function disconnectHealth(){
+  if(!await uiConfirm('The numbers already fetched are removed from this device.',{title:'Disconnect Fitbit?',ok:'Disconnect',danger:true}))return;
   healthTokenInvalid();localStorage.removeItem(`journal_health_on_${currentUser}`);setStore(userKey('health'),{});
   showView('health');
 }
@@ -2156,13 +2219,13 @@ function foodDue(){
   const [h,m]=r.time.split(':').map(Number),n=new Date();return n.getHours()*60+n.getMinutes()>=h*60+m;
 }
 function fmtClock(t){const [h,m]=t.split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString('en-GB',{hour:'numeric',minute:'2-digit',hour12:true}).replace(' ','');}
-function setFoodReminderTime(){
-  const v=prompt('Remind me at what time? (24-hour, e.g. 20:00)',foodReminder().time);if(v===null)return;
-  const m=String(v).trim().match(/^(\d{1,2})[:.]?(\d{2})$/);if(!m||+m[1]>23||+m[2]>59){alert('Please use a time like 20:00.');return;}
+async function setFoodReminderTime(){
+  const v=await uiPrompt('What time should the evening reminder appear?',{title:'Evening reminder',ok:'Save',input:{type:'time',value:foodReminder().time}});if(v===null)return;
+  const m=String(v).trim().match(/^(\d{1,2})[:.]?(\d{2})$/);if(!m||+m[1]>23||+m[2]>59){notify('Please pick a time.');return;}
   saveSettings({foodReminder:Object.assign(foodReminder(),{time:String(+m[1]).padStart(2,'0')+':'+m[2],enabled:true})});showView('health');
 }
 function toggleFoodReminder(){const r=foodReminder();saveSettings({foodReminder:Object.assign(r,{enabled:!r.enabled})});showView('health');}
-async function allowFoodNotifs(){if(!('Notification' in window)){alert('Notifications are not supported in this browser.');return;}await Notification.requestPermission();showView('health');checkDueRemindersForeground();}
+async function allowFoodNotifs(){if(!('Notification' in window)){notify('Notifications are not supported in this browser.');return;}await Notification.requestPermission();showView('health');checkDueRemindersForeground();}
 function healthEaten(k){const m=intakeData()[k];return m!=null?m:((healthData().days[k]||{}).eaten);}
 // Calories-eaten editor: pick any past date (defaults to today), type the total, and edit or
 // clear earlier days from the list of the last 14.
@@ -2195,8 +2258,8 @@ function ieLoad(k){
 }
 function ieSave(){
   const k=document.getElementById('ie-date').value,n=parseInt(String(document.getElementById('ie-kcal').value).replace(/[^0-9]/g,''),10);
-  if(!k){alert('Pick a date.');return;}
-  if(!(n>0)){alert('Enter the calories you ate, e.g. 2270.');return;}
+  if(!k){notify('Pick a date.');return;}
+  if(!(n>0)){notify('Enter the calories you ate, e.g. 2270.');return;}
   const d=intakeData();d[k]=n;setStore(userKey('intake'),d);
   const nm=ieDayName(k);showToast(`Saved ${n.toLocaleString('en-GB')} kcal for ${/^(Today|Yesterday)$/.test(nm)?nm.toLowerCase():nm}`,true);
   closeModal();intakeChanged();
@@ -2263,7 +2326,7 @@ function renderHealth(el){
   if(!healthOn()||(!getHealthToken()&&err)){
     h+=`<div class="graph-card" style="padding-bottom:16px"><div class="graph-title">Connect your Fitbit</div>
       <div class="graph-sub">Daybook reads your steps, activity, sleep, resting heart rate and weight from Google Health (where Fitbit data now lives). It only reads — it never changes anything in Fitbit.${err?`<br><br><b>Last attempt didn't finish</b> (${esc(err)}). If Google says the app isn't verified, tap <b>Advanced → Go to Daybook</b>.`:''}</div>
-      <button class="btn primary" style="width:100%;justify-content:center" onclick="connectHealth()">Connect Fitbit</button></div>`;
+      <button class="btn primary" style="width:100%;justify-content:center" onclick="connectHealth(${healthOn()})">${healthOn()?'Reconnect Fitbit':'Connect Fitbit'}</button></div>`;
     el.innerHTML=h;return;
   }
   const hd=healthData(),days=hd.days,today=dkey(new Date());
@@ -2271,6 +2334,7 @@ function renderHealth(el){
   h+=`<div class="hl-status">${healthBusy?'Fetching from Fitbit…':`Updated ${healthAgo(hd.fetched)}`}${healthBusy?'':` · <a onclick="healthSync()">Refresh</a>`}</div>`;
   if(healthErr)h+=`<div class="hl-err">${esc(healthErr)}</div>`;
   if(foodDue())h+=`<div class="hl-nudge" onclick="setIntake('${today}')"><span>🌙 Evening check-in — add today's calories eaten</span><b>Add</b></div>`;
+  if(coachDocState()==='paused')h+=`<div class="hl-nudge" onclick="coachDocConnect(true)"><span>Coach doc paused — its Google sign-in has run out</span><b>Reconnect</b></div>`;
   h+=`<div class="hl-day"><button class="icon-btn" onclick="healthShiftDay(-1)">‹</button><span>${dk===today?'Today':parseKey(dk).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</span><button class="icon-btn" onclick="healthShiftDay(1)" ${dk===today?'disabled style="opacity:.3"':''}>›</button></div>
   <div class="hl-tiles">${HEALTH_FIELDS.map(f=>{
     let v=d[f.k],sub=f.sub?f.sub(d):'';
@@ -2282,18 +2346,21 @@ function renderHealth(el){
     if(ate!=null&&burned!=null){const def=burned-ate;sub=dk===today?`${(burned-DEFICIT_GOAL-ate).toLocaleString('en-GB')} kcal left to stay on target so far`:`${def>=0?'Deficit':'Surplus'} ${Math.abs(def).toLocaleString('en-GB')} kcal${def>=DEFICIT_GOAL?' ✓':''}`;}
     return `<div class="hl-tile tap" onclick="setIntake('${dk}')"><div class="l">Calories eaten</div><div class="v">${ate==null?'—':ate.toLocaleString('en-GB')+' kcal'}</div><div class="s">${sub}</div></div>`;
   })()}</div>
-  ${coachDocCardHTML()}
   <div class="sc-cadence"><span class="lbl">Show</span><span class="sc-seg">
     <button class="${healthRange===14?'on':''}" onclick="setHealthRange(14)">2 weeks</button>
     <button class="${healthRange===30?'on':''}" onclick="setHealthRange(30)">Month</button>
     <button class="${healthRange===90?'on':''}" onclick="setHealthRange(90)">3 months</button>
   </span></div>`;
   h+=deficitCardHTML();
+  // The seven trend charts are collapsed by default (each shows the day's value); open the ones you want.
+  h+=`<div class="hl-sec">Trends</div>`;
   HEALTH_FIELDS.forEach(f=>{
+    let v=d[f.k];if(v==null&&f.carry){const l=healthLatest(days,f.k,dk);if(l)v=l.v;}
     const s=healthSeries(days,f);
-    h+=`<div class="graph-card"><div class="graph-title">${f.l}</div><div class="graph-sub">${healthRange===90?'Weekly average':'Per day'}</div>${lineChartSVG(s,{min:f.min,suffix:f.suffix,fmt:f.chart?(v=>fmtHM(v*60)):(v=>f.f(v))})}</div>`;
+    h+=accHTML('hl-'+f.k,f.l,v==null?'—':f.f(v),`<div class="graph-sub">${healthRange===90?'Weekly average':'Per day'}</div>${lineChartSVG(s,{min:f.min,suffix:f.suffix,fmt:f.chart?(v=>fmtHM(v*60)):(v=>f.f(v))})}`);
   });
-  h+=`<div style="text-align:center;margin:6px 0 10px"><button class="btn" onclick="disconnectHealth()">Disconnect Fitbit</button></div>`;
+  h+=accHTML('hl-coach','Coach doc',coachDocSummary(),coachDocBodyHTML());
+  h+=`<div style="text-align:center;margin:10px 0 10px"><button class="btn" onclick="disconnectHealth()">Disconnect Fitbit</button></div>`;
   el.innerHTML=h;
 }
 // ── COACH DOC ──
@@ -2306,12 +2373,16 @@ const COACH_INSTRUCTION=`At the start of every chat, use the Google Drive connec
 let coachDocBusy=false;
 function getCoachDocToken(){try{const t=JSON.parse(localStorage.getItem('journal_coachdoc_tok')||'null');if(t&&t.exp>Date.now())return t.tok;}catch(e){}return null;}
 function coachDocOn(){return !!localStorage.getItem(`journal_coachdoc_on_${currentUser}`);}
-function coachDocAuthRedirect(interactive){
+// interactive=false: silent (prompt=none). interactive=true: first time asks for consent; reconnect=true leaves the prompt out so Google
+// just re-issues the token (no consent screen again, only an account picker if it really needs one).
+function coachDocAuthURL(interactive,reconnect){
   const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:location.origin+location.pathname,response_type:'token',scope:COACH_DOC_SCOPE,state:'daybook_coachdoc'});
   if(currentUserEmail)p.set('login_hint',currentUserEmail);
-  p.set('prompt',interactive?'consent':'none');
-  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+p.toString();
+  if(!interactive)p.set('prompt','none');
+  else if(!reconnect)p.set('prompt','consent');
+  return 'https://accounts.google.com/o/oauth2/v2/auth?'+p.toString();
 }
+function coachDocAuthRedirect(interactive,reconnect){location.href=coachDocAuthURL(interactive,reconnect);}
 function checkCoachDocRedirect(){
   if(!location.hash)return;
   const h=new URLSearchParams(location.hash.slice(1));
@@ -2326,15 +2397,15 @@ function checkCoachDocRedirect(){
   }
   history.replaceState(null,'',location.pathname+location.search);
 }
-function coachDocConnect(){localStorage.setItem(`journal_coachdoc_on_${currentUser}`,'1');sessionStorage.removeItem('journal_coachdoc_err');coachDocAuthRedirect(true);}
-function coachDocStop(){
-  if(!confirm('Stop updating the coach doc? The doc stays in your Drive with its last numbers.'))return;
+function coachDocConnect(reconnect){localStorage.setItem(`journal_coachdoc_on_${currentUser}`,'1');sessionStorage.removeItem('journal_coachdoc_err');coachDocAuthRedirect(true,!!reconnect);}
+async function coachDocStop(){
+  if(!await uiConfirm('The doc stays in your Drive with its last numbers.',{title:'Stop updating the coach doc?',ok:'Stop updating'}))return;
   localStorage.removeItem('journal_coachdoc_tok');localStorage.removeItem(`journal_coachdoc_on_${currentUser}`);showView('health');
 }
 async function coachDocFetch(url,opts){
   const res=await fetch(url,opts);
   if(res.status===401){localStorage.removeItem('journal_coachdoc_tok');throw new Error('Google Drive sign-in expired — it reconnects next time you open Daybook.');}
-  if(!res.ok){let msg='';try{const j=await res.json();msg=(j.error&&j.error.message)||'';}catch(e){}throw new Error(msg||'Google Drive error '+res.status);}
+  if(!res.ok){let msg='';try{const j=await res.json();msg=(j.error&&j.error.message)||'';}catch(e){}throw new Error((msg||'Google Drive error')+' (HTTP '+res.status+')');}
   return res;
 }
 function healthDayLine(d,k){
@@ -2375,11 +2446,15 @@ function coachWeekText(){
   if(tot.length)out.push('','WEEK SO FAR',...tot);
   return out.join('\n');
 }
-async function coachDocWrite(){
-  const tok=getCoachDocToken();if(!tok||coachDocBusy)return;
+async function coachDocWrite(manual){
+  const tok=getCoachDocToken();
+  if(!tok){if(manual===true)notify('The coach doc needs reconnecting first.');return;}
+  if(coachDocBusy)return;
   coachDocBusy=true;
-  const st=userData('coachdoc',{}),auth={Authorization:'Bearer '+tok},text=coachWeekText();
+  const st=userData('coachdoc',{}),auth={Authorization:'Bearer '+tok};
   try{
+    // (Built inside the try so that any problem is reported, instead of leaving the "busy" flag stuck and never writing again.)
+    const text=coachWeekText();
     let id=st.id;
     if(!id){
       const q=encodeURIComponent(`name='${COACH_DOC_NAME}' and trashed=false`);
@@ -2397,25 +2472,51 @@ async function coachDocWrite(){
       id=(await (await coachDocFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:Object.assign({'Content-Type':'multipart/related; boundary='+b},auth),body})).json()).id;
       if(old)coachDocFetch(`https://www.googleapis.com/drive/v3/files/${old}`,{method:'PATCH',headers:Object.assign({'Content-Type':'application/json'},auth),body:JSON.stringify({trashed:true})}).catch(()=>{});
     }
-    setStore(userKey('coachdoc'),{id,written:Date.now(),err:null});
-  }catch(e){setStore(userKey('coachdoc'),Object.assign({},st,{err:e.message}));}
-  coachDocBusy=false;
+    setStore(userKey('coachdoc'),{id,written:Date.now(),tried:Date.now(),err:null});
+    if(manual===true)notify('Coach doc updated ✓',true);
+  }catch(e){
+    const msg=(e&&e.message)||String(e);
+    setStore(userKey('coachdoc'),Object.assign({},st,{tried:Date.now(),err:msg}));
+    if(manual===true)notify('Coach doc failed: '+msg);
+  }finally{coachDocBusy=false;}
   if(currentView==='health')refreshView();
 }
-function coachDocCardHTML(){
+// 'off' (never turned on) · 'paused' (turned on, but Google's hour-long sign-in has run out) · 'on'
+function coachDocState(){
   if(getCoachDocToken())localStorage.setItem(`journal_coachdoc_on_${currentUser}`,'1');
-  const st=userData('coachdoc',{}),err=sessionStorage.getItem('journal_coachdoc_err');
-  let h=`<div class="graph-card" style="padding-bottom:16px"><div class="graph-title">Your coach</div>`;
-  if(!coachDocOn()||(!getCoachDocToken()&&err)){
-    return h+`<div class="graph-sub">Daybook can keep a Google Doc called <b>${esc(COACH_DOC_NAME)}</b> in your Google Drive with this week's numbers, updated in the background. Your coach project in Claude reads it with the Google Drive connector. Daybook can only see files it creates itself.${err?`<br><br><b>Last attempt didn't finish</b> (${esc(err)}).`:''}</div>
-      <button class="btn primary" style="width:100%;justify-content:center" onclick="coachDocConnect()">Turn on coach doc</button></div>`;
+  return !coachDocOn()?'off':(getCoachDocToken()?'on':'paused');
+}
+function coachDocSummary(){
+  const st=userData('coachdoc',{}),s=coachDocState();
+  if(s==='off')return 'Off';
+  if(s==='paused')return '<span style="color:var(--accent);font-weight:600">Needs reconnecting</span>';
+  if(coachDocBusy)return 'Updating…';
+  if(st.err)return '<span style="color:var(--danger,#b4462f);font-weight:600">Last update failed</span>';
+  return st.written?`Updated ${healthAgo(st.written)}`:'Not written yet';
+}
+function copyCoachInstruction(){
+  const done=()=>notify('Copied ✓',true);
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(COACH_INSTRUCTION).then(done,()=>uiAlert(COACH_INSTRUCTION,{title:'Copy this text'}));
+  else uiAlert(COACH_INSTRUCTION,{title:'Copy this text'});
+}
+function coachDocBodyHTML(){
+  const st=userData('coachdoc',{}),s=coachDocState(),err=sessionStorage.getItem('journal_coachdoc_err');
+  const intro=`<div class="graph-sub">Daybook can keep a Google Doc called <b>${esc(COACH_DOC_NAME)}</b> in your Google Drive with this week's numbers, updated in the background. Your coach project in Claude reads it with the Google Drive connector. Daybook can only see files it creates itself.</div>`;
+  // The doc lands in the Drive of whichever Google account Daybook is signed in with, so say which, and where the coach must look.
+  const who=currentUserEmail?`<div class="graph-sub">It is written to the Google Drive of <b>${esc(currentUserEmail)}</b>. Your Claude coach project has to use that same Google account for its Google Drive connector, or it won't find the doc.</div>`:'';
+  const how=`<details class="hl-how"><summary>What to put in your coach project</summary><div class="graph-sub" style="margin:8px 0 6px">Add this to the project's instructions (once):</div><div class="hl-instr">${esc(COACH_INSTRUCTION)}</div><div style="margin-top:8px"><button class="btn small" onclick="copyCoachInstruction()">Copy</button></div></details>`;
+  const stop=`<div style="text-align:right;margin-top:10px"><button class="btn small" onclick="coachDocStop()">Stop updating</button></div>`;
+  if(s==='off'){
+    return intro+who+(err?`<div class="hl-err">Last attempt didn't finish: ${esc(err)}</div>`:'')+how+`<button class="btn primary" style="width:100%;justify-content:center;margin-top:12px" onclick="coachDocConnect(false)">Turn on coach doc</button>`;
   }
-  h+=`<div class="graph-sub">Keeping <b>${esc(COACH_DOC_NAME)}</b> up to date in your Google Drive with this week's numbers.</div>
-    <div class="hl-status">${coachDocBusy?'Updating…':st.written?`Doc updated ${healthAgo(st.written)}`:'Not written yet'}${coachDocBusy?'':getCoachDocToken()?` · <a onclick="coachDocWrite()">Update now</a>`:` · <a onclick="coachDocConnect()">Reconnect</a>`}${st.id?` · <a onclick="window.open('https://docs.google.com/document/d/${esc(st.id)}/edit','_blank')">Open doc</a>`:''}</div>`;
-  if(st.err)h+=`<div class="hl-err">${esc(st.err)}</div>`;
-  h+=`<details class="hl-how"><summary>What to put in your coach project</summary><div class="graph-sub" style="margin:8px 0 6px">Add this to the project's instructions (once):</div><div class="hl-instr">${esc(COACH_INSTRUCTION)}</div></details>
-    <div style="text-align:right;margin-top:6px"><button class="btn small" onclick="coachDocStop()">Stop updating</button></div></div>`;
-  return h;
+  if(s==='paused'){
+    return `<div class="graph-sub">The coach doc is paused: Google's sign-in for it only lasts about an hour, and it couldn't renew itself in the background. It carries on as soon as you reconnect (a quick bounce to Google, no need to approve everything again).</div>`
+      +(err?`<div class="hl-err">Google said: ${esc(err)}</div>`:'')+who
+      +`<button class="btn primary" style="width:100%;justify-content:center;margin-top:4px" onclick="coachDocConnect(true)">Reconnect coach doc</button>`+how+stop;
+  }
+  return `<div class="hl-status" style="margin:0 0 8px">${coachDocBusy?'Updating…':st.written?`Doc updated ${healthAgo(st.written)}`:'Not written yet'}${coachDocBusy?'':` · <a onclick="coachDocWrite(true)">Update now</a>`}${st.id?` · <a onclick="window.open('https://docs.google.com/document/d/${esc(st.id)}/edit','_blank')">Open doc</a>`:''}</div>`
+    +(st.err?`<div class="hl-err">Last attempt failed: ${esc(st.err)}${st.tried?`\n(${healthAgo(st.tried)})`:''}</div>`:'')
+    +`<div class="graph-sub">Keeping <b>${esc(COACH_DOC_NAME)}</b> up to date with this week's numbers.</div>`+who+how+stop;
 }
 
 // ── WORKOUTS ──
@@ -2648,26 +2749,26 @@ function wkRemoveActivity(i){wkEdit.activities.splice(i,1);renderWkEditor(docume
 function wkDurAdj(i,d){wkEdit.activities[i].duration=Math.max(5,(wkEdit.activities[i].duration||0)+d);renderWkEditor(document.getElementById('view'));}
 function wkPickPhoto(id){wkMediaActId=id;document.getElementById('wk-photo').click();}
 function wkPickVideo(id){wkMediaActId=id;document.getElementById('wk-video').click();}
-function wkPickLink(id){const act=wkEdit.activities.find(a=>a.id===id);if(!act)return;const u=prompt('Paste a link to a video that explains this move (YouTube, etc.):',(act.media&&act.media.url)||'');if(u===null)return;const url=wkSafeUrl(u);act.media=url?{type:'link',url}:{type:'none'};renderWkEditor(document.getElementById('view'));}
+async function wkPickLink(id){const act=wkEdit.activities.find(a=>a.id===id);if(!act)return;const u=await uiPrompt('Paste a link to a video that explains this move (YouTube, etc.).',{title:'Video link',ok:'Save',input:{type:'url',inputmode:'url',placeholder:'https://…',value:(act.media&&act.media.url)||''}});if(u===null||!wkEdit)return;const url=wkSafeUrl(u);act.media=url?{type:'link',url}:{type:'none'};renderWkEditor(document.getElementById('view'));}
 function wkClearMedia(id){const act=wkEdit.activities.find(a=>a.id===id);if(act)act.media={type:'none'};renderWkEditor(document.getElementById('view'));}
 async function wkAddPhoto(file){
   if(!file||!wkEdit||!wkMediaActId)return;
   const act=wkEdit.activities.find(a=>a.id===wkMediaActId);if(!act)return;
-  try{const {blob,thumb}=await processPhoto(file);const id=uid();await idbPutPhoto(id,blob);act.media={type:'photo',photoId:id,thumb};}catch(e){alert('Could not add that photo.');}
+  try{const {blob,thumb}=await processPhoto(file);const id=uid();await idbPutPhoto(id,blob);act.media={type:'photo',photoId:id,thumb};}catch(e){notify('Could not add that photo.');}
   renderWkEditor(document.getElementById('view'));
 }
 async function wkAddVideo(file){
   if(!file||!wkEdit||!wkMediaActId)return;
-  if(file.size>MAX_VIDEO_BYTES){alert('That video is over 300MB — too large to add.');return;}
+  if(file.size>MAX_VIDEO_BYTES){notify('That video is over 300MB — too large to add.');return;}
   const act=wkEdit.activities.find(a=>a.id===wkMediaActId);if(!act)return;
-  try{const thumb=await videoThumbnail(file);const id=uid();await idbPutVideo(id,file);act.media={type:'video',videoId:id,thumb:thumb||'',mime:file.type||'video/mp4',name:file.name||'video'};}catch(e){alert('Could not add that video.');}
+  try{const thumb=await videoThumbnail(file);const id=uid();await idbPutVideo(id,file);act.media={type:'video',videoId:id,thumb:thumb||'',mime:file.type||'video/mp4',name:file.name||'video'};}catch(e){notify('Could not add that video.');}
   renderWkEditor(document.getElementById('view'));
 }
 function wkSaveEdit(){
   const w=wkEdit;
   w.name=(w.name||'').trim()||'Workout';
   w.activities=(w.activities||[]).filter(a=>(a.name||'').trim()||(a.media&&a.media.type!=='none')||a.desc);
-  if(!w.activities.length){alert('Add at least one move.');return;}
+  if(!w.activities.length){notify('Add at least one move.');return;}
   const list=(workoutsData().list||[]).slice();
   const idx=list.findIndex(x=>x.id===w.id);
   if(idx>=0)list[idx]=w;else list.push(w);
@@ -2677,11 +2778,17 @@ function wkSaveEdit(){
 }
 function wkCancelEdit(){wkEdit=null;wkMode=wkCurId?'detail':'list';renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
 function wkDelete(id){
-  if(!confirm('Delete this workout?'))return;
-  const w=wkFind(id);
-  saveWorkouts({list:(workoutsData().list||[]).filter(x=>x.id!==id)});
-  if(w)(w.activities||[]).forEach(a=>{const m=a.media||{};if(m.photoId){idbDeletePhoto(m.photoId).catch(()=>{});deleteRemotePhoto(m.photoId).catch(()=>{});}if(m.videoId)idbDeleteVideo(m.videoId).catch(()=>{});});
+  const list=workoutsData().list||[],i=list.findIndex(x=>x.id===id);if(i<0)return;
+  const w=list[i];
+  saveWorkouts({list:list.filter(x=>x.id!==id)});
   wkBackToList();
+  undoable('Workout deleted',()=>{
+    const a=(workoutsData().list||[]).slice();a.splice(Math.min(i,a.length),0,w);saveWorkouts({list:a});
+    if(currentView==='workouts'&&wkMode==='list')renderWorkouts(document.getElementById('view'));
+  },()=>{
+    // Its photos and videos are only removed once the delete can no longer be undone.
+    (w.activities||[]).forEach(a=>{const m=a.media||{};if(m.photoId){idbDeletePhoto(m.photoId).catch(()=>{});deleteRemotePhoto(m.photoId).catch(()=>{});}if(m.videoId)idbDeleteVideo(m.videoId).catch(()=>{});});
+  });
 }
 // ── Workout player (distributes the total time you choose across the moves) ──
 function wkFixTimes(items,total){
@@ -2690,11 +2797,11 @@ function wkFixTimes(items,total){
   const order=items.map((_,i)=>i).sort((x,y)=>items[y].time-items[x].time);
   while(diff!==0&&guard<100000){const idx=order[guard%order.length];const nv=items[idx].time+(diff>0?1:-1);if(nv>=5){items[idx].time=nv;diff+=(diff>0?-1:1);}guard++;}
 }
-function wkStart(id){
-  const w=wkFind(id);if(!w||!(w.activities||[]).length){alert('Add some moves first.');return;}
+async function wkStart(id){
+  const w=wkFind(id);if(!w||!(w.activities||[]).length){notify('Add some moves first.');return;}
   const base=w.activities.reduce((a,x)=>a+(x.duration||0),0);
   const defMin=Math.max(1,Math.round(base/60))||10;
-  const ans=prompt('How many minutes do you want to work out for?',String(defMin));
+  const ans=await uiPrompt('How many minutes do you want to work out for?',{title:'Workout length',ok:'Start',input:{type:'number',inputmode:'decimal',value:String(defMin),placeholder:'minutes'}});
   if(ans===null)return;
   let total=Math.round(parseFloat(ans)*60);if(!total||total<w.activities.length*5)total=Math.max(w.activities.length*5,defMin*60);
   const sum=base>0?base:w.activities.length;
@@ -2985,10 +3092,21 @@ function sprintSave(){
   if(gained>0)showToast(`+${gained} ★ added`,true);else if(gained<0)showToast(`${gained} ★ taken off`);
 }
 function sprintClear(){
-  if(!confirm("Clear this week's results? Any sprint stars it earned come off your balance."))return;
-  const s=starsData(),wk=s.sprint&&s.sprint.weeks&&s.sprint.weeks[spEdit];
-  if(wk){['reading','zone'].forEach(k=>{if(wk[k]&&wk[k].star)sprintRevoke(s,wk[k].star);});delete s.sprint.weeks[spEdit];}
+  const s=starsData(),end=spEdit,wk=s.sprint&&s.sprint.weeks&&s.sprint.weeks[end];
+  if(!wk){closeModal();return;}
+  const saved=JSON.parse(JSON.stringify(wk)),removed=[];
+  ['reading','zone'].forEach(k=>{
+    if(wk[k]&&wk[k].star){const l=(s.log||[]).find(x=>x.id===wk[k].star);if(l)removed.push(JSON.parse(JSON.stringify(l)));sprintRevoke(s,wk[k].star);}
+  });
+  delete s.sprint.weeks[end];
   saveStars(s);closeModal();refreshSprint();updateHeader();updateScorecardDue();
+  // Undo puts the week back and gives back any stars it had earned.
+  undoable('Week cleared',()=>{
+    const t=starsData();if(!t.sprint||!t.sprint.weeks)t.sprint={weeks:{}};
+    t.sprint.weeks[end]=saved;
+    removed.forEach(l=>{t.log=(t.log||[]).concat([l]);t.balance=(t.balance||0)+(l.stars||0);});
+    saveStars(t);if(currentView==='sprint')refreshSprint();updateHeader();updateScorecardDue();
+  });
 }
 
 // ── STARS / REWARDS (beta — visible only to emails in STARS_BETA_EMAILS above) ──
@@ -3041,19 +3159,35 @@ function ensureStarsSeeded(){
 // Kept separate from renderRewards() so search typing can replace only this list —
 // replacing the whole view (including the <input> itself) on every keystroke would
 // destroy and recreate the input node, so it loses focus after the very first letter.
+// One row: the name, a big Earn/Redeem button, and a single "more" button (edit / delete live in a sheet, away from Earn).
+function starsRowHtml(x){
+  const earn=rewardsTab==='earn';
+  return `<div class="tpl-list-item">
+      <span class="tli-name">${esc(x.label)}</span>
+      <span class="tli-actions">
+        ${earn?'':`<span class="stars-item-value">${x.stars} ★</span>`}
+        <button class="btn small" onclick="${earn?`earnStars('${x.id}',this)`:`redeemReward('${x.id}')`}">${earn?'Earn':'Redeem'}</button>
+        <button class="icon-btn more" title="More" aria-label="More options" onclick="openStarsItemMenu('${rewardsTab}','${x.id}')">${MORE_ICO}</button>
+      </span></div>`;
+}
+function openStarsItemMenu(kind,id){
+  const s=starsData(),x=(kind==='earn'?s.earnActivities:s.spendRewards).find(i=>i.id===id);if(!x)return;
+  uiSheet(x.label,[{label:'Edit',fn:()=>openAddStarsItem(kind,id)},{label:'Delete',danger:true,fn:()=>deleteStarsItem(kind,id)}]);
+}
+function openLogMenu(id){
+  const l=(starsData().log||[]).find(x=>x.id===id);if(!l)return;
+  uiSheet(l.label,[{label:'Edit',fn:()=>openEditLogItem(id)},{label:'Delete',danger:true,fn:()=>deleteLogItem(id)}]);
+}
 function starsRowsHtml(){
   const s=starsData();
   const list=rewardsTab==='earn'?s.earnActivities:s.spendRewards;
   const q=rewardsSearch.trim().toLowerCase();
   const shown=q?list.filter(x=>x.label.toLowerCase().includes(q)):list;
-  return shown.length?shown.map(x=>`<div class="tpl-list-item">
-      <span class="tli-name">${esc(x.label)}</span>
-      <span class="tli-actions">
-        <span class="stars-item-value">${x.stars} ★</span>
-        <button class="btn small" onclick="${rewardsTab==='earn'?`earnStars('${x.id}',this)`:`redeemReward('${x.id}')`}">${rewardsTab==='earn'?'Earn':'Redeem'}</button>
-        <button class="icon-btn" title="Edit" onclick="openAddStarsItem('${rewardsTab}','${x.id}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-        <button class="icon-btn" title="Delete" onclick="deleteStarsItem('${rewardsTab}','${x.id}')"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
-      </span></div>`).join(''):`<div class="empty-note">${q?'Nothing found.':(rewardsTab==='earn'?'No ways to earn yet — add your first!':'No rewards yet — add something worth saving up for.')}</div>`;
+  if(!shown.length)return `<div class="empty-note">${q?'Nothing found.':(rewardsTab==='earn'?'No ways to earn yet — add your first!':'No rewards yet — add something worth saving up for.')}</div>`;
+  if(rewardsTab!=='earn')return shown.map(starsRowHtml).join('');
+  // Ways to earn are grouped by how many stars they give (biggest first) into collapsible rows; searching opens the matching ones.
+  const groups={};shown.forEach(x=>(groups[x.stars]=groups[x.stars]||[]).push(x));
+  return Object.keys(groups).map(Number).sort((a,b)=>b-a).map(v=>accHTML('earn-'+v,`${v} ★`,`${groups[v].length} ${groups[v].length===1?'way':'ways'}`,groups[v].map(starsRowHtml).join(''),!!q)).join('');
 }
 function onStarsSearchInput(inputEl){
   rewardsSearch=inputEl.value;
@@ -3073,8 +3207,7 @@ function renderRewards(el){
       <span class="tli-name">${esc(l.label)}<span class="tli-tag">${starsTimeAgo(l.at)}</span></span>
       <span class="tli-actions">
         <span class="stars-item-value" style="color:${l.type==='earn'?'#2a7a4a':'var(--accent)'}">${l.type==='earn'?'+':'−'}${l.stars} ★</span>
-        <button class="icon-btn" title="Edit" onclick="openEditLogItem('${l.id}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-        <button class="icon-btn" title="Delete" onclick="deleteLogItem('${l.id}')"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+        <button class="icon-btn more" title="More" aria-label="More options" onclick="openLogMenu('${l.id}')">${MORE_ICO}</button>
       </span></div>`).join('');
   el.innerHTML=`<div class="section-rule"><div><div class="section-title" style="font-family:'Cormorant Garamond',serif">Rewards</div><div class="section-sub">Earn stars, then spend them on the things you love.</div></div></div>
     <div class="stars-balance-card">
@@ -3097,11 +3230,80 @@ function openStarsInfo(){
   openModal(`<p style="font-size:.92rem;line-height:1.6">Earn stars for the things you agree are worth rewarding, then spend them on treats you both add to the list. It's just a running total — earn as many as you like, spend whenever you like.</p>
     <div class="tb-actions"><button class="btn" onclick="closeModal()">Close</button></div>`,'How stars work');
 }
-function showToast(msg,good){
+function showToast(msg,good,ms){
   const wrap=document.getElementById('toast-wrap');if(!wrap)return;
+  ms=ms||1800;
   const t=document.createElement('div');t.className='toast'+(good?' good':'');t.textContent=msg;
+  t.style.animation=`toastIn .25s ease, toastOut .3s ease ${Math.max(300,ms-400)}ms forwards`;
   wrap.appendChild(t);
-  setTimeout(()=>{t.remove();},1800);
+  setTimeout(()=>{t.remove();},ms);
+}
+// ── IN-APP DIALOGS, MESSAGES AND UNDO ──
+// These replace the phone's own alert / confirm / prompt boxes (which show the web address, ignore the theme and block
+// everything). Short messages are toasts, long ones a dialog; reversible deletes are done at once with an Undo bar.
+let dlgResolve=null;
+function uiDialog(o){
+  return new Promise(res=>{
+    if(dlgResolve){const r=dlgResolve;dlgResolve=null;r({ok:false,value:null});}
+    dlgResolve=res;
+    const inp=o.input?`<div class="vfield" style="margin-top:12px"><input id="dlg-input" type="${o.input.type||'text'}" inputmode="${o.input.inputmode||'text'}" autocomplete="off" placeholder="${esc(o.input.placeholder||'')}" value="${esc(o.input.value||'')}"/></div>`:'';
+    document.getElementById('dialog-root').innerHTML=`<div class="dlg-overlay" onclick="if(event.target===this)uiDialogClose(false)"><div class="dlg-box" role="dialog" aria-modal="true">${o.title?`<div class="dlg-title">${esc(o.title)}</div>`:''}<div class="dlg-msg">${esc(o.message||'').replace(/\n/g,'<br>')}</div>${inp}<div class="dlg-actions">${o.showCancel===false?'':`<button class="btn" onclick="uiDialogClose(false)">${esc(o.cancel||'Cancel')}</button>`}<button class="btn ${o.danger?'danger-solid':'primary'}" onclick="uiDialogClose(true)">${esc(o.ok||'OK')}</button></div></div></div>`;
+    const i=document.getElementById('dlg-input');
+    if(i){setTimeout(()=>{i.focus();i.select();},30);i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();uiDialogClose(true);}});}
+    document.addEventListener('keydown',dlgKey);
+  });
+}
+function dlgKey(e){if(e.key==='Escape')uiDialogClose(false);}
+function uiDialogClose(ok){
+  const i=document.getElementById('dlg-input'),val=i?i.value:null;
+  document.removeEventListener('keydown',dlgKey);
+  document.getElementById('dialog-root').innerHTML='';
+  const r=dlgResolve;dlgResolve=null;if(r)r({ok:!!ok,value:ok?val:null});
+}
+function uiConfirm(message,o){return uiDialog(Object.assign({message},o||{})).then(r=>r.ok);}
+function uiAlert(message,o){return uiDialog(Object.assign({message,showCancel:false},o||{})).then(()=>{});}
+function uiPrompt(message,o){return uiDialog(Object.assign({message,input:{}},o||{})).then(r=>r.ok?r.value:null);}
+// Replaces the phone's alert(): a toast for short messages, a dialog for long ones.
+function notify(msg,good){
+  msg=String(msg==null?'':msg);
+  if(msg.length>130||msg.indexOf('\n')>=0){uiAlert(msg);return;}
+  showToast(msg,!!good,Math.min(8000,2400+msg.length*45));
+}
+// A row of big buttons sliding up from the bottom: [{label,fn,danger}].
+let sheetActions=null;
+function uiSheet(title,actions){
+  sheetActions=actions;
+  document.getElementById('dialog-root').innerHTML=`<div class="dlg-overlay sheet" onclick="if(event.target===this)uiSheetClose()"><div class="dlg-box sheet-box">${title?`<div class="dlg-title">${esc(title)}</div>`:''}${actions.map((a,i)=>`<button class="sheet-btn${a.danger?' danger':''}" onclick="uiSheetPick(${i})">${esc(a.label)}</button>`).join('')}<button class="sheet-btn cancel" onclick="uiSheetClose()">Cancel</button></div></div>`;
+}
+function uiSheetPick(i){const a=sheetActions&&sheetActions[i];uiSheetClose();if(a&&a.fn)a.fn();}
+function uiSheetClose(){sheetActions=null;document.getElementById('dialog-root').innerHTML='';}
+// Undo bar: the action has already happened; "Undo" calls restore() within 7 seconds. finalize() runs once it can no longer be
+// undone (timer ran out, another undoable action started, or the app went to the background) — used for irreversible clean-up.
+let undoState=null;
+function commitUndo(){
+  const u=undoState;if(!u)return;
+  undoState=null;clearTimeout(u.timer);document.getElementById('undo-wrap').innerHTML='';
+  if(u.finalize){try{u.finalize();}catch(e){}}
+}
+function undoable(msg,restore,finalize){
+  commitUndo();
+  const u={restore,finalize,timer:null};undoState=u;
+  document.getElementById('undo-wrap').innerHTML=`<div class="undo-toast"><span>${esc(msg)}</span><button onclick="runUndo()">Undo</button></div>`;
+  u.timer=setTimeout(commitUndo,7000);
+}
+function runUndo(){
+  const u=undoState;if(!u)return;
+  undoState=null;clearTimeout(u.timer);document.getElementById('undo-wrap').innerHTML='';
+  try{u.restore();}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)commitUndo();});
+// Collapsible section. Which ones are open is remembered for this browser session, so redraws and reloads leave them as you had them.
+const MORE_ICO='<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
+function accOpen(id){try{return JSON.parse(sessionStorage.getItem('journal_acc')||'[]').indexOf(id)>=0;}catch(e){return false;}}
+function accToggle(id,open){try{const a=JSON.parse(sessionStorage.getItem('journal_acc')||'[]').filter(x=>x!==id);if(open)a.push(id);sessionStorage.setItem('journal_acc',JSON.stringify(a));}catch(e){}}
+// forceOpen (e.g. while searching) opens it without being remembered as "left open".
+function accHTML(id,title,summary,body,forceOpen){
+  return `<details class="acc" ${(forceOpen||accOpen(id))?'open':''} ${forceOpen?'data-f="1"':''} ontoggle="if(!this.dataset.f)accToggle('${id}',this.open)"><summary><span class="acc-t">${title}</span><span class="acc-s">${summary||''}</span></summary><div class="acc-b">${body}</div></details>`;
 }
 function bumpBalance(newBal){
   const el=document.querySelector('.stars-balance-num');if(!el)return;
@@ -3123,11 +3325,13 @@ function earnStars(id,btn){
     setTimeout(refreshRewards,1050); // hold the confirmation visible, then refresh the list
   }else refreshRewards();
 }
-function redeemReward(id){
-  const s=starsData();
+async function redeemReward(id){
+  let s=starsData();
   const r=s.spendRewards.find(x=>x.id===id);if(!r)return;
-  if((s.balance||0)<r.stars){alert(`You need ${r.stars} ★ for this — you have ${s.balance} ★.`);return;}
-  if(!confirm(`Redeem "${r.label}" for ${r.stars} ★?`))return;
+  if((s.balance||0)<r.stars){notify(`You need ${r.stars} ★ for this — you have ${s.balance} ★.`);return;}
+  if(!await uiConfirm(`This uses ${r.stars} ★ of your ${s.balance} ★.`,{title:`Redeem “${r.label}”?`,ok:'Redeem'}))return;
+  s=starsData(); // re-read: the balance could have changed while the dialog was open
+  if((s.balance||0)<r.stars){notify(`You need ${r.stars} ★ for this — you have ${s.balance} ★.`);return;}
   s.balance=s.balance-r.stars;
   s.log=(s.log||[]).concat([{id:uid(),type:'spend',label:r.label,stars:r.stars,at:Date.now()}]);
   saveStars(s);
@@ -3151,7 +3355,7 @@ function openEditLogItem(id){
 function saveLogItem(id){
   const label=(document.getElementById('li-label').value||'').trim();
   const stars=Math.max(0,Math.round(Number(document.getElementById('li-stars').value)||0));
-  if(!label){alert('Add a description.');return;}
+  if(!label){notify('Add a description.');return;}
   const s=starsData();
   const l=(s.log||[]).find(x=>x.id===id);if(!l)return;
   const oldDelta=l.type==='earn'?l.stars:-l.stars;
@@ -3161,13 +3365,16 @@ function saveLogItem(id){
   saveStars(s);closeModal();refreshRewards();
 }
 function deleteLogItem(id){
-  if(!confirm('Delete this activity? Your star balance will be adjusted to undo it.'))return;
-  const s=starsData();
-  const l=(s.log||[]).find(x=>x.id===id);if(!l)return;
-  const delta=l.type==='earn'?l.stars:-l.stars;
-  s.balance=(s.balance||0)-delta;
-  s.log=(s.log||[]).filter(x=>x.id!==id);
-  saveStars(s);refreshRewards();
+  const s=starsData(),log=s.log||[],i=log.findIndex(x=>x.id===id);if(i<0)return;
+  const l=log[i],delta=l.type==='earn'?l.stars:-l.stars;
+  s.balance=(s.balance||0)-delta;   // deleting an activity also undoes its effect on the balance
+  s.log=log.filter(x=>x.id!==id);
+  saveStars(s);refreshRewards();updateHeader();
+  undoable('Activity deleted',()=>{
+    const t=starsData(),a=(t.log||[]).slice();a.splice(Math.min(i,a.length),0,l);
+    t.log=a;t.balance=(t.balance||0)+delta;saveStars(t);
+    if(currentView==='rewards')refreshRewards();updateHeader();
+  });
 }
 function openAddStarsItem(kind,editId){
   const s=starsData();
@@ -3185,7 +3392,7 @@ function openAddStarsItem(kind,editId){
 function saveStarsItem(kind,id){
   const label=(document.getElementById('si-label').value||'').trim();
   const stars=Math.max(1,Math.round(Number(document.getElementById('si-stars').value)||0));
-  if(!label||!stars){alert('Add a name and a star value of at least 1.');return;}
+  if(!label||!stars){notify('Add a name and a star value of at least 1.');return;}
   const s=starsData();
   const arrKey=kind==='earn'?'earnActivities':'spendRewards';
   const arr=s[arrKey].slice();
@@ -3196,11 +3403,14 @@ function saveStarsItem(kind,id){
   saveStars(s);closeModal();rewardsTab=kind;refreshRewards();
 }
 function deleteStarsItem(kind,id){
-  if(!confirm('Remove this from the list?'))return;
-  const s=starsData();
-  const arrKey=kind==='earn'?'earnActivities':'spendRewards';
-  s[arrKey]=s[arrKey].filter(x=>x.id!==id);
+  const s=starsData(),arrKey=kind==='earn'?'earnActivities':'spendRewards',arr=s[arrKey],i=arr.findIndex(x=>x.id===id);if(i<0)return;
+  const item=arr[i];
+  s[arrKey]=arr.filter(x=>x.id!==id);
   saveStars(s);refreshRewards();
+  undoable('Removed from the list',()=>{
+    const t=starsData(),a=(t[arrKey]||[]).slice();a.splice(Math.min(i,a.length),0,item);t[arrKey]=a;
+    saveStars(t);if(currentView==='rewards')refreshRewards();
+  });
 }
 
 // ── EXPORT / SHARE ──
@@ -3218,7 +3428,7 @@ function dataURLtoBlob(u){const p=u.split(',');const m=p[0].match(/:(.*?);/)[1];
 async function shareDay(k){
   flushDrafts();
   const e=getEntry(k);
-  if(!e){alert('Nothing written for this day yet.');return;}
+  if(!e){notify('Nothing written for this day yet.');return;}
   const text=dayText(k),title='Daybook — '+fmtLong(parseKey(k));
   try{
     const hasMedia=((e.photos||[]).length||(e.videos||[]).length);
@@ -3234,7 +3444,7 @@ async function shareDay(k){
     }
     if(navigator.share){await navigator.share({title,text});return;}
   }catch(err){if(err&&err.name==='AbortError')return;}
-  try{await navigator.clipboard.writeText(text);alert('Copied to clipboard ✓');}catch(e2){alert(text);}
+  try{await navigator.clipboard.writeText(text);notify('Copied to clipboard ✓',true);}catch(e2){uiAlert(text,{title:'Copy this text'});}
 }
 async function photoDataURL(p){
   try{let blob=await idbGetPhoto(p.id);if(!blob)blob=await ensurePhotoLocal(p.id);if(blob)return await blobToDataURL(blob);}catch(e){}
@@ -3284,20 +3494,20 @@ function download(name,content,type){
 }
 async function downloadDay(k){
   flushDrafts();
-  if(!getEntry(k)){alert('Nothing written for this day yet.');return;}
+  if(!getEntry(k)){notify('Nothing written for this day yet.');return;}
   download(`daybook-${k}.html`,await exportDoc([k],fmtFull(parseKey(k))),'text/html');
 }
 function monthKeysFor(y,m){return liveEntryKeys().filter(k=>k.startsWith(`${y}-${String(m+1).padStart(2,'0')}`)).sort();}
 async function downloadMonth(y,m){
   const keys=monthKeysFor(y,m);
-  if(!keys.length){alert('No entries this month yet.');return;}
+  if(!keys.length){notify('No entries this month yet.');return;}
   download(`daybook-${y}-${String(m+1).padStart(2,'0')}.html`,await exportDoc(keys,monthName(y,m)),'text/html');
 }
 async function printMonth(y,m){
   const keys=monthKeysFor(y,m);
-  if(!keys.length){alert('No entries this month yet.');return;}
+  if(!keys.length){notify('No entries this month yet.');return;}
   const w=window.open('','_blank');
-  if(!w){alert('Pop-up blocked — allow pop-ups to print.');return;}
+  if(!w){notify('Pop-up blocked — allow pop-ups to print.');return;}
   w.document.write('<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;color:#666;padding:28px">Preparing your month…</body>');
   const html=await exportDoc(keys,monthName(y,m));
   w.document.open();w.document.write(html);w.document.close();
@@ -3305,10 +3515,10 @@ async function printMonth(y,m){
 }
 async function shareMonth(y,m){
   const keys=monthKeysFor(y,m);
-  if(!keys.length){alert('No entries this month yet.');return;}
+  if(!keys.length){notify('No entries this month yet.');return;}
   const text=monthName(y,m).toUpperCase()+'\n\n'+keys.map(dayText).join('\n──────────\n\n');
   try{if(navigator.share){await navigator.share({title:'Daybook — '+monthName(y,m),text});return;}}catch(err){if(err&&err.name==='AbortError')return;}
-  try{await navigator.clipboard.writeText(text);alert('Copied to clipboard ✓');}catch(e2){}
+  try{await navigator.clipboard.writeText(text);notify('Copied to clipboard ✓',true);}catch(e2){uiAlert(text,{title:'Copy this text'});}
 }
 
 // ── BACKUP ──
@@ -3344,8 +3554,8 @@ function importBackup(file){
       }
       await migrateInlinePhotos();
       saveData('entries',userData('entries',{}));
-      alert('Backup imported ✓');showView('settings');
-    }catch(e){alert('That file could not be read as a Daybook backup.');}
+      notify('Backup imported ✓',true);showView('settings');
+    }catch(e){notify('That file could not be read as a Daybook backup.');}
   };
   r.readAsText(file);
 }
@@ -3404,11 +3614,7 @@ function renderSettings(el){
     const daysLabel=(r.days||[]).length===7?'Every day':DOWLBL.filter(d=>(r.days||[]).includes(d[1])).map(d=>d[0]).join(' ');
     return `<div class="tpl-list-item">
       <span class="tli-name">${esc(r.label||'Reminder')}<span class="tli-tag">${esc(r.time)} · ${esc(daysLabel)}</span>${!r.enabled?'<span class="tli-tag">Paused</span>':''}</span>
-      <span class="tli-actions">
-        <button class="icon-btn" title="${r.enabled?'Pause':'Resume'}" onclick="toggleReminder('${r.id}')"><svg viewBox="0 0 24 24">${r.enabled?'<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>':'<polygon points="5 3 19 12 5 21 5 3"/>'}</svg></button>
-        <button class="icon-btn" title="Edit" onclick="editReminder('${r.id}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-        <button class="icon-btn" title="Delete" onclick="deleteReminder('${r.id}')"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
-      </span></div>`;
+      <span class="tli-actions"><button class="icon-btn more" title="More" aria-label="More options" onclick="openReminderMenu('${r.id}')">${MORE_ICO}</button></span></div>`;
   }).join('')||'<div class="empty-note" style="padding:16px 0">No reminders yet.</div>';
   const remindersBlock=`<div class="sync-status">
       ${permOk?'<span class="ok">Notifications are on ✓</span>':(permDenied?'<span class="err">Notifications are blocked — turn them on for this site in your browser settings.</span>':'Turn on notifications so reminders can appear.')}
@@ -3417,9 +3623,17 @@ function renderSettings(el){
     ${(!permOk&&!permDenied)?`<div class="set-row"><button class="btn primary" onclick="requestNotifPermission()">Enable notifications</button></div>`:''}
     ${remRows}
     <div style="margin-top:12px"><button class="btn" onclick="editReminder(null)">+ Add a reminder</button></div>`;
+  // What each collapsed row says at a glance
+  const themeName=s.theme==='custom'?'Custom':((THEMES.find(t=>t.id===s.theme)||THEMES[0]).name);
+  const sizeName={s:'Small',m:'Medium',l:'Large',xl:'Extra'}[s.size]||'Medium';
+  const remOn=reminders.filter(r=>r.enabled).length;
+  const remSum=reminders.length?`${remOn} on${remOn<reminders.length?`, ${reminders.length-remOn} paused`:''}`:'None';
+  const syncSum=currentUser==='local'?'This device only':(driveAccessToken?'On':(driveOn?'<span style="color:var(--accent);font-weight:600">Needs reconnecting</span>':'Off'));
+  const bkSum=!bkConnected?(gd.folderId?'<span style="color:var(--accent);font-weight:600">Needs reconnecting</span>':'Off'):(!gd.folderId?'Choose a folder':`${esc(gd.folderName||'Google Drive')} · ${gd.enabled?'on':'paused'}`);
+  const acctSum=currentUser==='local'?'This device only':esc(currentUserEmail||currentUserName||'');
   el.innerHTML=`<div class="section-rule"><div><div class="section-title" style="font-family:'Cormorant Garamond',serif">Style</div><div class="section-sub">Make it yours</div></div></div>
 
-  <div class="set-block"><div class="set-label">Theme</div>
+  <details class="acc" ${accOpen('st-theme')?'open':''} ontoggle="accToggle('st-theme',this.open)"><summary><span class="acc-t">Theme</span><span class="acc-s">${themeName}</span></summary><div class="acc-b">
     <div class="theme-grid">
       ${THEMES.map(t=>`<button class="theme-swatch ${s.theme===t.id?'on':''}" onclick="saveSettings({theme:'${t.id}'});showView('settings')">
         <span class="ts-dots"><span style="background:${t.v.bg}"></span><span style="background:${t.v.ink}"></span><span style="background:${t.v.accent}"></span></span>
@@ -3433,36 +3647,35 @@ function renderSettings(el){
       <label class="cc-item"><input type="color" value="${esc(s.custom.ink)}" onchange="setCustomColor('ink',this.value)"/>Ink</label>
       <label class="cc-item"><input type="color" value="${esc(s.custom.accent)}" onchange="setCustomColor('accent',this.value)"/>Accent</label>
     </div>`:''}
-  </div>
+  </div></details>
 
-  <div class="set-block"><div class="set-label">Writing font</div>
+  <details class="acc" ${accOpen('st-font')?'open':''} ontoggle="accToggle('st-font',this.open)"><summary><span class="acc-t">Writing font</span><span class="acc-s">${esc(s.font)}</span></summary><div class="acc-b">
     <div class="sync-status" style="margin-bottom:12px">The font your journal entries are written in.</div>
     <div class="font-list">${FONTS.map(f=>`<button class="font-opt ${s.font===f.n?'on':''}" style="font-family:${f.css}" onclick="saveSettings({font:'${f.n}'});showView('settings')">${f.n}<small>${f.tag}</small></button>`).join('')}</div>
-  </div>
+  </div></details>
 
-  <div class="set-block"><div class="set-label">Text size</div>
+  <details class="acc" ${accOpen('st-size')?'open':''} ontoggle="accToggle('st-size',this.open)"><summary><span class="acc-t">Text size</span><span class="acc-s">${sizeName}</span></summary><div class="acc-b">
     <div class="size-row">${[['s','Small'],['m','Medium'],['l','Large'],['xl','Extra']].map(([id,n])=>`<button class="size-opt ${s.size===id?'on':''}" onclick="saveSettings({size:'${id}'});showView('settings')">${n}</button>`).join('')}</div>
-  </div>
+  </div></details>
 
+  ${accHTML('st-rem','Reminders',remSum,remindersBlock)}
 
-  <div class="set-block"><div class="set-label">Reminders</div>${remindersBlock}</div>
+  ${accHTML('st-sync','Sync',syncSum,syncBlock)}
 
-  <div class="set-block"><div class="set-label">Sync</div>${syncBlock}</div>
+  ${accHTML('st-bk','Google Drive backup',bkSum,gdBlock)}
 
-  <div class="set-block"><div class="set-label">Google Drive backup</div>${gdBlock}</div>
-
-  <div class="set-block"><div class="set-label">Your data</div>
+  <details class="acc" ${accOpen('st-data')?'open':''} ontoggle="accToggle('st-data',this.open)"><summary><span class="acc-t">Your data</span><span class="acc-s"></span></summary><div class="acc-b">
     <div class="sync-status">Includes your written entries, templates, settings and photos. Videos live only on the device you added them on, so they are not included here or in sync/backup above.</div>
     <div class="set-row">
       <button class="btn" onclick="exportBackup()">Download full backup</button>
       <button class="btn" onclick="document.getElementById('import-file').click()">Import backup</button>
     </div>
-  </div>
+  </div></details>
 
-  <div class="set-block"><div class="set-label">Account</div>
+  <details class="acc" ${accOpen('st-acct')?'open':''} ontoggle="accToggle('st-acct',this.open)"><summary><span class="acc-t">Account</span><span class="acc-s">${acctSum}</span></summary><div class="acc-b">
     <div class="signed-in-as">${currentUser==='local'?'Using on this device only.':`Signed in as <b>${esc(currentUserName)}</b>${currentUserEmail?` (${esc(currentUserEmail)})`:''}`}</div>
     <div class="set-row"><button class="btn" onclick="signOut()">Sign out</button></div>
-  </div>`;
+  </div></details>`;
 }
 function setCustomColor(k,val){const s=settingsData();const c=Object.assign({},s.custom);c[k]=val;saveSettings({custom:c});showView('settings');}
 
