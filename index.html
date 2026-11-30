@@ -457,6 +457,13 @@ input::placeholder,textarea::placeholder{font-style:normal}
 .sp-pill{font-size:.74rem;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;font-variant-numeric:lining-nums}
 .sp-pill.ok{color:#2a7a4a;border-color:#2a7a4a;background:rgba(42,122,74,.08)}
 .sp-pill.miss{color:#a82020;border-color:#a82020;background:rgba(168,32,32,.07)}
+.sp-days{display:flex;gap:6px}
+.sp-dbtn{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:7px 0 6px;font-size:.66rem;color:var(--muted);text-align:center;line-height:1.2}
+.sp-dbtn b{display:block;font-size:1.05rem;font-weight:700;color:var(--ink);font-variant-numeric:lining-nums}
+.sp-dbtn.today{box-shadow:0 0 0 2px var(--accent-soft);border-color:var(--accent)}
+.sp-dbtn.on{border-color:#2a7a4a;background:rgba(42,122,74,.12);color:#2a7a4a}
+.sp-dbtn.on b{color:#2a7a4a}
+.sp-dbtn.fut{opacity:.4}
 .sp-pill.prog{color:#8a6a14;border-color:#c99a2e;background:rgba(201,154,46,.12)}
 .sp-chip.prog{border-color:#c99a2e;color:#8a6a14;background:rgba(201,154,46,.12)}
 .sp-wk .sp-now{margin-left:8px;font-size:.66rem;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 8px;vertical-align:1px}
@@ -2859,17 +2866,17 @@ function renderSprint(el){
   const pill=(r,g,label,txt)=>{const st=sprintState(r[g],r,today);return st?`<span class="sp-pill ${st}">${label} ${st==='prog'?txt+' so far':mark[st]+' '+txt}</span>`:`<span class="sp-pill">${label} –</span>`;};
   const list=rows.map(r=>{
     const needs=['reading','zone'].some(g=>sprintNeeds(r[g],r,today));
-    return `<div class="sp-row" onclick="sprintOpen('${r.end}')"><div><div class="sp-wk">Week ${r.n}${needs?'<span class="sp-due">Log now</span>':(r.now?'<span class="sp-now">This week</span>':'')}</div><div class="sp-when">${sprintRange(r)} · final check-in ${sprintCheckIn(r)}${r.days<7?` · ${r.days} days, target ${f(r.zoneTarget)} min`:''}</div></div><div class="sp-res">${pill(r,'reading','Reading',r.reading?n1(r.reading.v)+'%':'')}${pill(r,'zone','Zone',r.zone?f(r.zone.v):'')}</div></div>`;
+    return `<div class="sp-row" onclick="sprintOpen('${r.end}')"><div><div class="sp-wk">Week ${r.n}${needs?'<span class="sp-due">Log now</span>':(r.now?'<span class="sp-now">This week</span>':'')}</div><div class="sp-when">${sprintRange(r)} · final check-in ${sprintCheckIn(r)}${r.days<7?` · ${r.days} days, target ${f(r.zoneTarget)} min`:''}</div></div><div class="sp-res">${pill(r,'reading','Reading',r.reading?sprintReadTxt(r.reading,r):'')}${pill(r,'zone','Zone',r.zone?f(r.zone.v):'')}</div></div>`;
   }).join('');
   el.innerHTML=`<div class="section-rule"><div><div class="section-title">Christmas sprint</div><div class="section-sub">${totalDays} days · ${parseKey(SPRINT.start).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} to ${parseKey(SPRINT.end).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</div></div></div>
   <div class="sp-day">${dayLine}</div>
   <button class="btn primary" style="width:100%;justify-content:center" onclick="sprintOpen('${cur.end}')">${cur.now?`Log this week (week ${cur.n})`:`Log week ${cur.n}`}</button>
-  <div class="sp-note" style="margin:8px 2px 18px">Log any day: enter what you have so far, then update it as the week goes on. A ✓ appears as soon as you reach the target; a ✗ only once the week has ended.</div>
+  <div class="sp-note" style="margin:8px 2px 18px">Log any day: tick the days you've read and enter your zone minutes so far, then update as the week goes on. A ✓ appears as soon as you reach the target; a ✗ only once the week has ended.</div>
   <div class="graph-card">
     <div class="graph-title">Reading</div>
     <div class="graph-sub">Hit ${SPRINT.readingMin}–100% of your reading goal each week.</div>
     <div class="sp-big">${rAvg==null?'—':Math.round(rAvg)+'%'}<small>${rDone.length?`average of ${rDone.length} ${rDone.length===1?'week':'weeks'} done`:'no weeks done yet'}</small></div>
-    <div class="sp-bl"><span>${cur.now?'This week so far':`Week ${cur.n}`}</span><span>${cur.reading?`<b>${n1(cur.reading.v)}%</b> · target ${SPRINT.readingMin}–100%`:'not logged yet'}</span></div>
+    <div class="sp-bl"><span>${cur.now?'This week so far':`Week ${cur.n}`}</span><span>${cur.reading?(cur.reading.days?`<b>${cur.reading.days.length} of ${cur.days} days</b> · ${n1(cur.reading.v)}%`:`<b>${n1(cur.reading.v)}%</b> · target ${SPRINT.readingMin}–100%`):'not logged yet'}</span></div>
     <div class="sp-bar"><div class="sp-fill ${cur.reading&&cur.reading.v>=SPRINT.readingMin?'ok':''}" style="width:${pct(cur.reading?cur.reading.v:0,100)}%"></div><div class="sp-band" style="left:${SPRINT.readingMin}%;width:${100-SPRINT.readingMin}%"></div></div>
     <div class="sp-bl"><span>Weeks hit</span><span><b>${rHit}</b> of ${total} weeks</span></div>
     <div class="sp-bar"><div class="sp-fill ${rHit===total?'ok':''}" style="width:${pct(rHit,total)}%"></div></div>
@@ -2892,16 +2899,34 @@ function renderSprint(el){
   </div>
   <div class="sp-note">Each goal you tick earns <b>${SPRINT.stars} ★</b>, added to your balance as soon as you reach the target. Sprint stars so far: <b>${earned} ★</b>. If a figure is later corrected below its target, those stars come off again.</div>`;
 }
-let spEdit=null;
+// Reading is logged by ticking the days you hit your reading goal; the week's % is those days ÷ the days in the week.
+// (A percentage typed in before day ticks existed is kept as it is until you tick days to replace it.)
+let spEdit=null,spDays=new Set(),spLegacy=null;
+function sprintDayBtns(w){
+  const today=sprintToday();
+  return Array.from({length:w.days},(_,i)=>{
+    const k=sprintAdd(w.start,i),d=parseKey(k),on=spDays.has(k),fut=k>today;
+    return `<button type="button" class="sp-dbtn${on?' on':''}${k===today?' today':''}${fut?' fut':''}" onclick="sprintToggleDay('${k}')" ${fut?'disabled':''}><span>${d.toLocaleDateString('en-GB',{weekday:'short'})}</span><b>${on?'✓':d.getDate()}</b></button>`;
+  }).join('');
+}
+function sprintToggleDay(k){
+  if(spDays.has(k))spDays.delete(k);else spDays.add(k);
+  const w=sprintWeeks().find(x=>x.end===spEdit),el=document.getElementById('sp-days');
+  if(w&&el)el.innerHTML=sprintDayBtns(w);
+  sprintPreview();
+}
+function sprintReadStats(w){const n=[...spDays].filter(k=>k>=w.start&&k<=w.end).length;return {n,v:Math.round(n/w.days*1000)/10};}
+function sprintReadTxt(x,w){return x.days?`${x.days.length}/${w.days} days`:`${Math.round(x.v*10)/10}%`;}
 function sprintOpen(end){
   const w=sprintWeeks().find(x=>x.end===end);if(!w)return;
   spEdit=end;
   const r=sprintResults()[end]||{};
+  spDays=new Set((r.reading&&r.reading.days)||[]);spLegacy=r.reading&&!r.reading.days?r.reading:null;
   const enter=`onkeydown="if(event.key==='Enter'){event.preventDefault();sprintSave();}"`;
   const over=sprintToday()>=w.end;
   openModal(`<div class="ie-hint" style="margin:-6px 0 14px">${over?'This week has reached its last day — enter your final numbers.':'This week is still running. Save what you have so far and update it any day — a ✓ appears as soon as you reach the target, a ✗ only once the week ends.'}</div>
-    <div class="field-label">Reading goal reached${over?'':' so far'}</div>
-    <div class="vfield"><input id="sp-read" inputmode="decimal" autocomplete="off" placeholder="e.g. 94" value="${r.reading?r.reading.v:''}" oninput="sprintPreview()" ${enter}/><span class="ie-unit">%</span></div>
+    <div class="field-label">Reading — tick each day you hit your goal</div>
+    <div class="sp-days" id="sp-days">${sprintDayBtns(w)}</div>
     <div class="ie-hint" id="sp-read-hint"></div>
     <div class="field-label" style="margin-top:14px">Zone minutes${over?' this week':' so far this week'}</div>
     <div class="vfield"><input id="sp-zone" inputmode="numeric" autocomplete="off" placeholder="e.g. 340" value="${r.zone?r.zone.v:''}" oninput="sprintPreview()" ${enter}/><span class="ie-unit">min</span></div>
@@ -2912,10 +2937,17 @@ function sprintOpen(end){
 function sprintParse(id){const el=document.getElementById(id);if(!el)return null;const t=el.value.replace(/[^0-9.]/g,'');return t===''||isNaN(+t)?null:Math.round(+t*10)/10;}
 function sprintPreview(){
   const w=sprintWeeks().find(x=>x.end===spEdit);if(!w)return;
-  const r=sprintResults()[spEdit]||{},rv=sprintParse('sp-read'),zv=sprintParse('sp-zone'),over=sprintToday()>=w.end;
+  const r=sprintResults()[spEdit]||{},zv=sprintParse('sp-zone'),over=sprintToday()>=w.end;
   const left=(need,v)=>Math.round((need-v)*10)/10;
   const line=(v,need,unit,prev)=>v==null?`Leave blank if you haven't got it yet. ${need}${unit} or more is a tick (+${SPRINT.stars} ★).`:(v>=need?`✓ Tick — ${prev&&prev.star?`${SPRINT.stars} ★ already added`:`+${SPRINT.stars} ★`}`:(over?`✗ Cross — ${need}${unit} is needed for a tick. Enter 0 if you missed it.`:`${left(need,v)}${unit} to go to reach ${need}${unit} · saved as "so far"`));
-  document.getElementById('sp-read-hint').textContent=line(rv,SPRINT.readingMin,'%',r.reading);
+  // reading: days ticked → %
+  const rs=sprintReadStats(w),need=Math.ceil(SPRINT.readingMin/100*w.days-1e-9),sum=`${rs.n} of ${w.days} days · ${rs.v}%`;
+  document.getElementById('sp-read-hint').textContent=
+    spLegacy&&!rs.n?`Logged earlier as ${Math.round(spLegacy.v*10)/10}%. Tick the days you read to replace it with a day count.`:
+    !rs.n?`Tick each day you hit your reading goal. ${need} of ${w.days} days (${SPRINT.readingMin}%) is a tick (+${SPRINT.stars} ★).`:
+    rs.v>=SPRINT.readingMin?`${sum} — ✓ Tick, ${r.reading&&r.reading.star?`${SPRINT.stars} ★ already added`:`+${SPRINT.stars} ★`}`:
+    over?`${sum} — ✗ Cross, ${need} days are needed for a tick`:
+    `${sum} — ${need-rs.n} more ${need-rs.n===1?'day':'days'} to reach ${SPRINT.readingMin}%`;
   document.getElementById('sp-zone-hint').textContent=line(zv,w.zoneTarget,' min',r.zone);
 }
 // Takes a sprint award back out of the log and balance; returns how many stars came off.
@@ -2925,7 +2957,7 @@ function sprintRevoke(s,id){
 }
 // Records one goal for a week and settles its stars: award on a new tick, take back if a tick became a cross.
 // Returns the net star change.
-function sprintApply(s,w,rec,key,val,ok,label){
+function sprintApply(s,w,rec,key,val,ok,label,extra){
   const prev=rec[key];
   if(val==null){const back=prev&&prev.star?sprintRevoke(s,prev.star):0;delete rec[key];return -back;}
   let star=prev&&prev.star?prev.star:null,gained=0;
@@ -2934,15 +2966,19 @@ function sprintApply(s,w,rec,key,val,ok,label){
     s.log=(s.log||[]).concat([{id:star,type:'earn',label:`Sprint · ${label} · week ${w.n}`,stars:SPRINT.stars,at:Date.now(),src:'sprint'}]);
     gained=SPRINT.stars;
   }else if(!ok&&star){gained=-sprintRevoke(s,star);star=null;}
-  rec[key]={v:val,ok,star,at:Date.now()};
+  rec[key]=Object.assign({v:val,ok,star,at:Date.now()},extra||{});
   return gained;
 }
 function sprintSave(){
   const w=sprintWeeks().find(x=>x.end===spEdit);if(!w)return;
-  const rv=sprintParse('sp-read'),zv=sprintParse('sp-zone');
+  const zv=sprintParse('sp-zone'),over=sprintToday()>=w.end;
   const s=starsData();if(!s.sprint||!s.sprint.weeks)s.sprint={weeks:{}};
   const rec=s.sprint.weeks[w.end]||{};
-  const gained=sprintApply(s,w,rec,'reading',rv,rv!=null&&rv>=SPRINT.readingMin,'Reading goal')+sprintApply(s,w,rec,'zone',zv,zv!=null&&zv>=w.zoneTarget,'Zone minutes');
+  // Reading from the day ticks. No ticks: leave an old typed-in % alone; leave it unlogged while the week is still running
+  // and nothing was logged; but a week that has ended with no ticks counts as 0%.
+  const rs=sprintReadStats(w),keepLegacy=!!spLegacy&&!rs.n,rv=!keepLegacy&&(rs.n>0||!!rec.reading||over)?rs.v:null;
+  let gained=keepLegacy?0:sprintApply(s,w,rec,'reading',rv,rv!=null&&rv>=SPRINT.readingMin,'Reading goal',{days:[...spDays].filter(k=>k>=w.start&&k<=w.end).sort()});
+  gained+=sprintApply(s,w,rec,'zone',zv,zv!=null&&zv>=w.zoneTarget,'Zone minutes');
   if(rec.reading||rec.zone){rec.updated=Date.now();s.sprint.weeks[w.end]=rec;}else delete s.sprint.weeks[w.end];
   saveStars(s);closeModal();
   refreshSprint();updateHeader();updateScorecardDue();
