@@ -2319,39 +2319,41 @@ function deficitCardHTML(){
     <div class="def-legend"><span><i class="lg-burned"></i>Burned</span><span><i class="lg-target"></i>Target (burned − ${DEFICIT_GOAL})</span><span><i class="lg-eaten"></i>Eaten</span><span><b class="lg-dot"></b>goal met <b class="lg-dot no"></b>missed <b class="lg-dot td"></b>today</span></div>
     ${sum}${deficitChartSVG(rows)}</div>`;
 }
-// ── Weekly calorie deficit: Monday → Sunday, running total against 7 × DEFICIT_GOAL. A day only counts
-// once it is over and has both calories burned and calories eaten (today's burn is still rising).
+// ── Weekly calorie deficit: the daily graph's three lines (burned, target, eaten) added up from Monday to Sunday.
+// A day only counts once it is over and has both calories burned and calories eaten (today's burn is still rising).
 let healthWeekBack=0;
 function setHealthWeek(n){healthWeekBack=Math.max(0,Math.min(11,n));showView('health');}
 function weekDeficitData(){
   const days=healthData().days,todayK=dkey(new Date()),mon=addDays(parseKey(weekMonday(new Date())),-7*healthWeekBack),rows=[];
-  let run=0,logged=0,past=0;
+  let burned=0,eaten=0,logged=0,past=0;
   for(let i=0;i<7;i++){
-    const k=dkey(addDays(mon,i)),d=days[k]||{},eaten=healthEaten(k),isPast=k<todayK;
-    let day=null;if(isPast){past++;if(d.kcal!=null&&eaten!=null){day=d.kcal-eaten;run+=day;logged++;}}
-    rows.push({k,past:isPast,today:k===todayK,future:k>todayK,day,total:day!=null?run:null,target:DEFICIT_GOAL*(i+1)});
+    const k=dkey(addDays(mon,i)),d=days[k]||{},ate=healthEaten(k),isPast=k<todayK;
+    let counted=false;
+    if(isPast){past++;if(d.kcal!=null&&ate!=null){burned+=d.kcal;eaten+=ate;logged++;counted=true;}}
+    rows.push({k,past:isPast,today:k===todayK,future:k>todayK,counted,day:counted?d.kcal-ate:null,
+      burned:counted?burned:null,eaten:counted?eaten:null,target:counted?burned-DEFICIT_GOAL*logged:null,n:logged});
   }
-  return {rows,mon,run,logged,past,over:rows[6].k<todayK};
+  return {rows,mon,burned,eaten,run:burned-eaten,logged,past,over:rows[6].k<todayK};
 }
 const fkcal=v=>(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('en-GB');
 function weekDeficitChartSVG(w){
-  const rows=w.rows,W=320,H=180,padL=38,padR=10,padT=12,padB=30,n=7,goal=DEFICIT_GOAL*7;
-  const tot=rows.filter(r=>r.total!=null).map(r=>r.total);
-  let min=Math.min(0,...tot),max=Math.max(goal,...tot);
-  min=Math.floor(min/500)*500;max=Math.ceil(max*1.04/500)*500;
+  const rows=w.rows,cr=rows.filter(r=>r.counted),W=320,H=180,padL=42,padR=10,padT=12,padB=30,n=7;
+  if(!cr.length)return '<div class="empty-note" style="padding:28px 10px">Nothing to show yet — a day is added once it is over and has calories burned and eaten.</div>';
+  const all=[].concat(cr.map(r=>r.burned),cr.map(r=>r.eaten),cr.map(r=>r.target));
+  let min=Math.floor(Math.min(...all)*0.92/500)*500,max=Math.ceil(Math.max(...all)*1.04/500)*500;if(min===max)max+=500;
   const plotW=W-padL-padR,plotH=H-padT-padB,x=i=>padL+(i/(n-1))*plotW,y=v=>padT+plotH-((v-min)/(max-min))*plotH;
   let g='';for(let i=0;i<=2;i++){const gv=min+(max-min)*(i/2),gy=y(gv);g+=`<line class="grid" x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}"/><text class="yl" x="${padL-4}" y="${gy+3}" text-anchor="end">${Math.round(gv).toLocaleString('en-GB')}</text>`;}
-  if(min<0&&max>0){const z=y(0);g+=`<line class="zero" x1="${padL}" y1="${z}" x2="${W-padR}" y2="${z}"/>`;}
-  const target=`<polyline class="ln ln-target" points="${rows.map((r,i)=>`${x(i)},${y(r.target)}`).join(' ')}"/>`;
-  let path='',pen=false;rows.forEach((r,i)=>{if(r.total==null){return;}path+=`${pen?'L':'M'}${x(i)},${y(r.total)} `;pen=true;});
-  const dots=rows.map((r,i)=>r.total==null?'':`<circle class="dot ${r.total>=r.target?'ok':'over'}" cx="${x(i)}" cy="${y(r.total)}" r="3.5"/>`).join('');
+  const line=f=>{let d='',pen=false;rows.forEach((r,i)=>{if(!r.counted)return;d+=`${pen?'L':'M'}${x(i)},${y(r[f])} `;pen=true;});return d;};
+  const lines=`<path class="ln ln-burned" d="${line('burned')}"/><path class="ln ln-target" d="${line('target')}"/><path class="ln ln-eaten" d="${line('eaten')}"/>`;
+  const dots=rows.map((r,i)=>r.counted?`<circle class="dot ${r.eaten<=r.target?'ok':'over'}" cx="${x(i)}" cy="${y(r.eaten)}" r="3.5"/>`:'').join('');
   const xl=rows.map((r,i)=>`<text class="xl" x="${x(i)}" y="${H-10}" text-anchor="middle"${r.today?' font-weight="700"':''}>${esc(parseKey(r.k).toLocaleDateString('en-GB',{weekday:'short'}))}</text>`).join('');
+  let last=cr[0];
   const pts=rows.map((r,i)=>{
     const date=bucketTip(r.k,'daily'),X=Math.round(x(i)*10)/10;
-    if(r.total!=null){const gap=r.total-r.target;return [X,Math.round(y(r.total)*10)/10,`${date} · day ${r.day>=0?'deficit':'surplus'} ${fkcal(Math.abs(r.day))}`,`Total ${fkcal(r.total)} · ${gap>=0?fkcal(gap)+' ahead of':fkcal(-gap)+' behind'} target`];}
-    return [X,Math.round(y(r.target)*10)/10,`${date} · ${r.today?'today (counts once the day is over)':r.future?'still to come':'not logged'}`,`Target ${fkcal(r.target)} kcal`];
+    if(r.counted){last=r;const gap=r.target-r.eaten;return [X,Math.round(y(r.eaten)*10)/10,`${date} · ate ${fkcal(r.eaten)} · burned ${fkcal(r.burned)}`,`Deficit ${fkcal(r.burned-r.eaten)} · ${gap>=0?fkcal(gap)+' ahead of':fkcal(-gap)+' behind'} target`];}
+    return [X,Math.round(y(last.eaten)*10)/10,`${date} · ${r.today?'today (added once the day is over)':r.future?'still to come':'not logged'}`,`Deficit so far ${fkcal(last.burned-last.eaten)} kcal`];
   });
-  return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}${target}<path class="ln ln-eaten" d="${path}"/>${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
+  return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}${lines}${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
 }
 function weekDeficitCardHTML(){
   const w=weekDeficitData(),goal=DEFICIT_GOAL*7,fm=d=>parseKey(dkey(d)).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
@@ -2364,9 +2366,9 @@ function weekDeficitCardHTML(){
     sum=`<div class="def-sum"><b>${fkcal(Math.abs(w.run))} kcal</b> ${w.run<0?'surplus':'deficit'} ${w.over?'for the week':'so far'} · target ${fkcal(goal)}${w.run>=goal?' <b>reached ✓</b>':w.over?` · missed by ${fkcal(left)}`:` · ${fkcal(left)} to go`} · ${w.logged} of ${w.past} day${w.past===1?'':'s'} logged</div>`;
   }
   return `<div class="graph-card"><div class="graph-title">Weekly calorie deficit</div>
-    <div class="graph-sub">Your deficit added up day by day from Monday to Sunday, against a weekly target of ${fkcal(goal)} kcal (${DEFICIT_GOAL} a day). Today joins once the day is over.</div>
+    <div class="graph-sub">The same lines as above, added up day by day from Monday to Sunday. The gap between Burned and Eaten is your deficit; staying under the dashed Target line means ${DEFICIT_GOAL} a day, ${fkcal(goal)} kcal for the week. Today joins once the day is over.</div>
     <div class="hl-day"><button class="icon-btn" onclick="setHealthWeek(${healthWeekBack+1})" ${healthWeekBack>=11?'disabled style="opacity:.3"':''}>‹</button><span>${label}${range}</span><button class="icon-btn" onclick="setHealthWeek(${healthWeekBack-1})" ${healthWeekBack===0?'disabled style="opacity:.3"':''}>›</button></div>
-    <div class="def-legend"><span><i class="lg-target"></i>Target (${DEFICIT_GOAL} a day)</span><span><i class="lg-eaten"></i>Your total</span><span><b class="lg-dot"></b>on or ahead <b class="lg-dot no"></b>behind</span></div>
+    <div class="def-legend"><span><i class="lg-burned"></i>Burned</span><span><i class="lg-target"></i>Target (burned − ${DEFICIT_GOAL} a day)</span><span><i class="lg-eaten"></i>Eaten</span><span><b class="lg-dot"></b>on target <b class="lg-dot no"></b>over</span></div>
     ${sum}${weekDeficitChartSVG(w)}</div>`;
 }
 function renderHealth(el){
