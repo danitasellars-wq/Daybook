@@ -2335,15 +2335,18 @@ function defPeriod(){
 }
 function deficitPeriodData(){
   const P=defPeriod(),days=healthData().days,rows=[];
-  let burned=0,eaten=0,logged=0,past=0;
+  // The lines are running totals for ONE week: they climb Monday to Sunday and start again from zero on the next Monday.
+  // (burned/eaten/logged = this week's running totals; tBurned/tEaten/logged are for the whole period, used by the summary.)
+  let burned=0,eaten=0,wLogged=0,tBurned=0,tEaten=0,logged=0,past=0;
   P.keys.forEach(k=>{
+    if(parseKey(k).getDay()===1){burned=0;eaten=0;wLogged=0;}
     const d=days[k]||{},ate=healthEaten(k),isPast=k<P.todayK,isToday=k===P.todayK;
-    const r={k,past:isPast,today:isToday,future:k>P.todayK,counted:false,sofar:false,day:null,burned:null,eaten:null,target:null};
-    if(isPast){past++;if(d.kcal!=null&&ate!=null){burned+=d.kcal;eaten+=ate;logged++;Object.assign(r,{counted:true,day:d.kcal-ate,burned,eaten,target:burned-DEFICIT_GOAL*logged});}}
-    else if(isToday&&d.kcal!=null){const b=burned+d.kcal;Object.assign(r,{sofar:true,burned:b,target:b-DEFICIT_GOAL*(logged+1),eaten:ate!=null?eaten+ate:null,tb:d.kcal,ta:ate});}
+    const r={k,wk:weekMonday(parseKey(k)),past:isPast,today:isToday,future:k>P.todayK,counted:false,sofar:false,day:null,burned:null,eaten:null,target:null};
+    if(isPast){past++;if(d.kcal!=null&&ate!=null){burned+=d.kcal;eaten+=ate;wLogged++;tBurned+=d.kcal;tEaten+=ate;logged++;Object.assign(r,{counted:true,day:d.kcal-ate,burned,eaten,target:burned-DEFICIT_GOAL*wLogged});}}
+    else if(isToday&&d.kcal!=null){const b=burned+d.kcal;Object.assign(r,{sofar:true,burned:b,target:b-DEFICIT_GOAL*(wLogged+1),eaten:ate!=null?eaten+ate:null,tb:d.kcal,ta:ate});}
     rows.push(r);
   });
-  return {kind:P.kind,rows,run:burned-eaten,burned,eaten,logged,past,over:rows[rows.length-1].k<P.todayK,today:rows.find(r=>r.sofar)||null};
+  return {kind:P.kind,rows,run:tBurned-tEaten,burned:tBurned,eaten:tEaten,logged,past,over:rows[rows.length-1].k<P.todayK,today:rows.find(r=>r.sofar)||null};
 }
 const fkcal=v=>(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('en-GB');
 function deficitPeriodChartSVG(w){
@@ -2354,8 +2357,10 @@ function deficitPeriodChartSVG(w){
   let min=Math.floor(Math.min(...all)*0.92/500)*500,max=Math.ceil(Math.max(...all)*1.04/500)*500;if(min===max)max+=500;
   const plotW=W-padL-padR,plotH=H-padT-padB,x=i=>padL+(n===1?plotW/2:(i/(n-1))*plotW),y=v=>padT+plotH-((v-min)/(max-min))*plotH;
   let g='';for(let i=0;i<=2;i++){const gv=min+(max-min)*(i/2),gy=y(gv);g+=`<line class="grid" x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}"/><text class="yl" x="${padL-4}" y="${gy+3}" text-anchor="end">${Math.round(gv).toLocaleString('en-GB')}</text>`;}
-  const ci=rows.map((r,i)=>r.counted?i:-1).filter(i=>i>=0),lastC=ci.length?ci[ci.length-1]:-1,ti=rows.findIndex(r=>r.sofar);
-  const solid=f=>{let d='',pen=false;rows.forEach((r,i)=>{if(!r.counted)return;d+=`${pen?'L':'M'}${x(i)},${y(r[f])} `;pen=true;});return d;};
+  // today's dotted stretch joins up with the last counted day of the SAME week only (a new Monday starts again from zero)
+  const ti=rows.findIndex(r=>r.sofar),lastC=(()=>{for(let i=(ti>=0?ti:n)-1;i>=0;i--){if(rows[i].wk!==(ti>=0?rows[ti].wk:rows[i].wk))break;if(rows[i].counted)return i;}return -1;})();
+  // each week is its own line: the pen lifts at every new week so Sunday's total doesn't run down to the next Monday
+  const solid=f=>{let d='',pen=false,wk=null;rows.forEach((r,i)=>{if(!r.counted)return;if(r.wk!==wk){pen=false;wk=r.wk;}d+=`${pen?'L':'M'}${x(i)},${y(r[f])} `;pen=true;});return d;};
   const part=f=>ti>=0&&lastC>=0&&rows[ti][f]!=null?`M${x(lastC)},${y(rows[lastC][f])} L${x(ti)},${y(rows[ti][f])}`:'';
   const lines=['burned','target','eaten'].map(f=>`<path class="ln ln-${f}" d="${solid(f)}"/><path class="ln ln-${f} part" d="${part(f)}"/>`).join('');
   const rad=n>20?2.5:3.5;
@@ -2367,12 +2372,13 @@ function deficitPeriodChartSVG(w){
     else{if(n>6&&i!==n-1&&(i%step!==0||n-1-i<step))return '';t=w.kind==='month'?String(+r.k.slice(8)):bucketLabel(r.k,'daily');}
     return `<text class="xl" x="${x(i)}" y="${H-10}" text-anchor="middle"${r.today?' font-weight="700"':''}>${esc(t)}</text>`;
   }).join('');
-  let lastY=known[0].eaten!=null?known[0].eaten:known[0].target,lastDef=0;
+  let lastY=known[0].eaten!=null?known[0].eaten:known[0].target,lastDef=0,curWk=null;
   const pts=rows.map((r,i)=>{
     const date=bucketTip(r.k,'daily'),X=Math.round(x(i)*10)/10;
-    if(r.counted){lastY=r.eaten;lastDef=r.burned-r.eaten;const gap=r.target-r.eaten;return [X,Math.round(y(r.eaten)*10)/10,`${date} · ate ${fkcal(r.eaten)} · burned ${fkcal(r.burned)}`,`Deficit ${fkcal(lastDef)} · ${gap>=0?fkcal(gap)+' ahead of':fkcal(-gap)+' behind'} target`];}
+    if(r.wk!==curWk){curWk=r.wk;lastDef=0;}
+    if(r.counted){lastY=r.eaten;lastDef=r.burned-r.eaten;const gap=r.target-r.eaten;return [X,Math.round(y(r.eaten)*10)/10,`${date} · week so far: ate ${fkcal(r.eaten)} · burned ${fkcal(r.burned)}`,`Week deficit ${fkcal(lastDef)} · ${gap>=0?fkcal(gap)+' ahead of':fkcal(-gap)+' behind'} target`];}
     if(r.sofar)return [X,Math.round(y(r.eaten!=null?r.eaten:r.target)*10)/10,`${date} · ${r.ta!=null?'ate '+fkcal(r.ta)+' · ':''}burn still rising`,r.ta!=null?`Today so far: ${fkcal(r.tb-r.ta)} deficit`:`Today so far: burned ${fkcal(r.tb)}`];
-    return [X,Math.round(y(lastY)*10)/10,`${date} · ${r.today?'no calories-burned data yet':r.future?'still to come':'not logged'}`,`Deficit so far ${fkcal(lastDef)} kcal`];
+    return [X,Math.round(y(lastY)*10)/10,`${date} · ${r.today?'no calories-burned data yet':r.future?'still to come':'not logged'}`,`Week deficit so far ${fkcal(lastDef)} kcal`];
   });
   return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}${lines}${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
 }
@@ -2387,10 +2393,10 @@ function periodDeficitCardHTML(){
   }else if(k==='month'){
     const mn=parseKey(first).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
     nav=`<div class="hl-day"><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack+1})" ${healthMonthBack>=3?'disabled style="opacity:.3"':''}>‹</button><span>${healthMonthBack===0?'This month · ':''}${mn}</span><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack-1})" ${healthMonthBack===0?'disabled style="opacity:.3"':''}>›</button></div>`;
-    title='Monthly calorie deficit';what='from the 1st to the end of the month';span='the month';
+    title='Monthly calorie deficit';what='from the 1st to the end of the month, starting again from zero every Monday';span='the month';
   }else{
     nav=`<div class="hl-status" style="margin:0 0 6px"><b>${fm(first)} – ${fm(last)}</b> · the whole range</div>`;
-    title='Calorie deficit over time';what='over the whole range';span='the range';
+    title='Calorie deficit over time';what='over the whole range, starting again from zero every Monday';span='the range';
   }
   let sum;
   if(!w.logged)sum=`<div class="def-sum">Nothing to add up yet — a day counts once it is over and has calories burned and eaten.</div>`;
