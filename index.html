@@ -2294,9 +2294,9 @@ function healthBoot(bg){
     localStorage.setItem(key+'_tried_at',String(Date.now()));if(bg)sessionStorage.setItem('journal_auth_bg','1');rememberView();go(false);return true;
   };
   if(!getHealthToken())return silent('journal_health',healthAuthRedirect);
-  if(coachDocOn()&&!getCoachDocToken()&&silent('journal_coachdoc',coachDocAuthRedirect))return true;
+  if(coachDocOn()&&coachSendOn()&&!getCoachDocToken()&&silent('journal_coachdoc',coachDocAuthRedirect))return true;
   if(Date.now()-Math.max(healthData().fetched,healthAttempt)>15*60*1000)healthSync();
-  else if(getCoachDocToken()&&(userData('coachdoc',{}).written||0)<healthData().fetched)coachDocWrite();
+  else if(coachSendOn()&&getCoachDocToken()&&(userData('coachdoc',{}).written||0)<healthData().fetched)coachDocWrite();
   return false;
 }
 function healthOnOpen(){healthBoot(false);}
@@ -2717,6 +2717,7 @@ function coachWeekText(){
   return out.join('\n');
 }
 async function coachDocWrite(manual){
+  if(!coachSendOn()){if(manual===true)notify('Sending to your coach is switched off in Style.');return;}
   const tok=getCoachDocToken();
   if(!tok){if(manual===true)notify('The coach doc needs reconnecting first.');return;}
   if(coachDocBusy)return;
@@ -2757,11 +2758,30 @@ async function coachDocWrite(manual){
 // 'off' (never turned on) · 'paused' (turned on, but Google's hour-long sign-in has run out) · 'on'
 function coachDocState(){
   if(getCoachDocToken())localStorage.setItem(`journal_coachdoc_on_${currentUser}`,'1');
+  if(coachDocOn()&&!coachSendOn())return 'muted';
   return !coachDocOn()?'off':(getCoachDocToken()?'on':'paused');
+}
+// The switch in Style: when off, nothing is written to the coach doc and Daybook doesn't go to Google for it. The connection is kept, so
+// switching back on carries on straight away (only if the Google sign-in for it needs renewing is there a quick bounce to Google).
+function coachSendOn(){return settingsData().coachSend!==false;}
+async function coachSendToggle(on){
+  if(on===coachSendOn()&&(!on||coachDocState()==='on'))return;
+  if(!on){saveSettings({coachSend:false});showToast('Not sending to your coach',false,2400);showView(currentView);return;}
+  saveSettings({coachSend:true});
+  const st=coachDocState();
+  if(st==='off'){
+    if(!await uiConfirm('Daybook will open Google once to ask permission to keep a coach doc in your Drive.',{title:'Set up the coach doc',ok:'Continue'})){showView('settings');return;}
+    coachDocConnect(false);return;
+  }
+  if(st==='paused'){coachDocConnect(true);return;}
+  showToast('Sending to your coach',true,2400);
+  coachDocWrite();
+  showView(currentView);
 }
 function coachDocSummary(){
   const st=userData('coachdoc',{}),s=coachDocState();
   if(s==='off')return 'Off';
+  if(s==='muted')return 'Switched off';
   if(s==='paused')return '<span style="color:var(--accent);font-weight:600">Needs reconnecting</span>';
   if(coachDocBusy)return 'Updating…';
   if(st.err)return '<span style="color:var(--danger,#b4462f);font-weight:600">Last update failed</span>';
@@ -2779,6 +2799,9 @@ function coachDocBodyHTML(){
   const who=currentUserEmail?`<div class="graph-sub">It is written to the Google Drive of <b>${esc(currentUserEmail)}</b>. Your Claude coach project has to use that same Google account for its Google Drive connector, or it won't find the doc.</div>`:'';
   const how=`<details class="hl-how"><summary>What to put in your coach project</summary><div class="graph-sub" style="margin:8px 0 6px">Add this to the project's instructions (once):</div><div class="hl-instr">${esc(COACH_INSTRUCTION)}</div><div style="margin-top:8px"><button class="btn small" onclick="copyCoachInstruction()">Copy</button></div></details>`;
   const stop=`<div style="text-align:right;margin-top:10px"><button class="btn small" onclick="coachDocStop()">Stop updating</button></div>`;
+  if(s==='muted'){
+    return `<div class="graph-sub">Sending to your coach is switched off, so the coach doc isn't being updated. The connection is kept.</div><button class="btn primary" style="width:100%;justify-content:center;margin-top:4px" onclick="coachSendToggle(true)">Switch sending back on</button>`+how+stop;
+  }
   if(s==='off'){
     return intro+who+(err?`<div class="hl-err">Last attempt didn't finish: ${esc(err)}</div>`:'')+how+`<button class="btn primary" style="width:100%;justify-content:center;margin-top:12px" onclick="coachDocConnect(false)">Turn on coach doc</button>`;
   }
@@ -3951,6 +3974,8 @@ function renderSettings(el){
 
   ${accHTML('st-bk','Google Drive backup',bkSum,gdBlock)}
 
+  ${accHTML('st-coach','Fitbit coach',coachDocSummary().replace('Off','Not set up'),coachBlock())}
+
   ${accHTML('st-usage','Feature use',useSum(),useBlock())}
 
   <details class="acc" ${accOpen('st-data')?'open':''} ontoggle="accToggle('st-data',this.open)"><summary><span class="acc-t">Your data</span><span class="acc-s"></span></summary><div class="acc-b">
@@ -3976,6 +4001,21 @@ function openModal(body,title){
 function closeModal(){
   document.querySelectorAll('#modal-root [data-blob-url]').forEach(el=>{try{URL.revokeObjectURL(el.dataset.blobUrl);}catch(e){}});
   document.getElementById('modal-root').innerHTML='';
+}
+
+// ── STYLE: send to coach switch ──
+function coachBlock(){
+  const st=coachDocState(),on=st==='on'||st==='paused',d=userData('coachdoc',{});
+  let note;
+  if(st==='off')note='Not set up yet. Tap On to connect it: Daybook opens Google once to ask permission.';
+  else if(st==='muted')note='Switched off: your numbers are not being sent. The connection is kept, so switching on carries straight on.';
+  else if(st==='paused')note='On, but Google\'s sign-in for it has run out. Tapping On reconnects it (a quick trip to Google).';
+  else note=d.written?`On. The doc was updated ${healthAgo(d.written)}.`:'On. It updates in the background as your Fitbit numbers arrive.';
+  return `<div class="sync-status" style="margin-bottom:10px">Send your last 12 weeks of Fitbit numbers, day by day, to the Google Doc your coach reads. Switch this off any time to stop sending.</div>
+    <div class="set-row"><div class="sc-seg"><button class="${on?'on':''}" onclick="coachSendToggle(true)">On</button><button class="${on?'':'on'}" onclick="coachSendToggle(false)">Off</button></div></div>
+    <div class="sync-status" style="margin-top:8px">${note}</div>
+    ${st==='on'?`<div class="set-row"><button class="btn small" onclick="coachDocWrite(true)">Update now</button></div>`:''}
+    <div class="sync-status" style="margin-top:8px">The coach project instructions and doc link are on the Health tab, under Coach doc.</div>`;
 }
 
 // ── WEIGHT (typed in, any date) ──
@@ -4500,7 +4540,7 @@ const USE_LABELS={
 'sprintOpen':'Open a sprint week','sprintSave':'Save a sprint week','sprintToggleDay':'Tick a sprint reading day','sprintClear':'Clear a sprint week',
 'editReminder':'Edit a reminder','saveReminder':'Save a reminder','openReminderMenu':'Reminder menu','toggleReminderDay':'Reminder weekdays','requestNotifPermission':'Allow notifications',
 'enableDriveSync':'Turn sync on','disableDriveSync':'Turn sync off','driveSyncNow':'Sync now','toggleBkBackup':'Drive backup on / off','bkBackupNow':'Back up to Drive now','bkDisconnect':'Disconnect Drive backup','openBkFolderPicker':'Choose Drive backup folder','exportBackup':'Download full backup','signOut':'Sign out',
-'openWeightEditor':'Add / change a weight','weSave':'Save a weight','stepSugShift':'Fitbit step suggestion: change day','claimStepStars':'Claim step stars','earnOnDate':'Earn stars on another date','openWeeklyReview':'Weekly review','wrShift':'Weekly review: change week','wrSaveNote':'Save weekly review notes','wrAddReminder':'Add Sunday review reminder','openWkLog':'Log a past workout','wkLogSave':'Save a logged workout','wkHistMenu':'Workout history menu','wkClaimStars':'Claim workout stars',
+'coachSendToggle':'Send to coach on / off','openWeightEditor':'Add / change a weight','weSave':'Save a weight','stepSugShift':'Fitbit step suggestion: change day','claimStepStars':'Claim step stars','earnOnDate':'Earn stars on another date','openWeeklyReview':'Weekly review','wrShift':'Weekly review: change week','wrSaveNote':'Save weekly review notes','wrAddReminder':'Add Sunday review reminder','openWkLog':'Log a past workout','wkLogSave':'Save a logged workout','wkHistMenu':'Workout history menu','wkClaimStars':'Claim workout stars',
 'wpNext':'Wallpaper: next photo','wpPrev':'Wallpaper: previous photo','wpPhotoMenu':'Wallpaper: photo menu','wpRemoveAll':'Wallpaper: remove all'
 };
 function useLabel(k){return USE_LABELS[k]||k;}
