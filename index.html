@@ -31,6 +31,12 @@ body.wp-on .graph-card,body.wp-on .hl-tile,body.wp-on .hl-err,body.wp-on .hl-nud
 body.wp-on :is(.section-title,.section-sub,.day-dow,.day-date,.today-jump,.field-label,.cal-title,.cal-dow,.cal-stats,.hl-sec,.hl-status,.hl-day,.def-legend,.sp-day,.sp-note,.empty-note){text-shadow:0 0 .4em var(--bg),0 0 .12em var(--bg)}
 body.wp-on header,body.wp-on #bottom-nav{background:color-mix(in srgb,var(--bg) 97%,transparent)}
 input[type=range]{width:100%;accent-color:var(--accent)}
+.wr-sec{font-size:.64rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
+.wr-row{display:flex;justify-content:space-between;gap:14px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:.9rem}
+.wr-row b{font-weight:600;text-align:right}
+.wr-row small{color:var(--muted);display:block;font-weight:400}
+.wr-note{width:100%;min-height:64px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);resize:vertical;font-size:.95rem;margin-top:4px}
+.sug-line{font-size:.88rem;line-height:1.5;margin:6px 0}
 .wp-prev{width:100%;aspect-ratio:16/9;max-height:240px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--bg);margin:6px 0 4px}
 .wp-cap{font-size:.78rem;color:var(--muted);margin-bottom:8px}
 .wp-scale{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted)}
@@ -1409,6 +1415,7 @@ function renderJournalHome(el){
     <div><div class="day-dow">${greeting}</div><div class="day-date" style="font-family:'Cormorant Garamond',serif">${esc(fmtLong(new Date()))}</div></div>
     <span class="sc-seg jh-toggle"><button class="${mode==='morning'?'on':''}" onclick="journalMode='morning';renderToday(document.getElementById('view'))">Morning</button><button class="${mode==='evening'?'on':''}" onclick="journalMode='evening';renderToday(document.getElementById('view'))">Evening</button></span>
   </div>`;
+  h+=reviewNudgeHTML();
   if(mode==='morning'){
     h+=goodBlock(yKey,'Three good things about yesterday','Reflect on the day just gone while it’s fresh.');
     h+=intentionBlock(todayKey);
@@ -2056,6 +2063,7 @@ function renderGraphs(el){
   const scMin=scVals.length?Math.min(0,...scVals):0,scMax=scVals.length?Math.max(0,...scVals):1;
   const grp=graphPeriod==='daily'?'day':graphPeriod==='monthly'?'month':graphPeriod==='yearly'?'year':'week';
   let h=`<div class="section-rule"><div><div class="section-title" style="font-family:'Cormorant Garamond',serif">Graphs</div><div class="section-sub">Your progress over time.</div></div></div>
+  <div class="hl-nudge" onclick="openWeeklyReview()"><span>Weekly review: your week on one screen</span><b>Open</b></div>
   <div class="sc-cadence"><span class="lbl">Group by</span>
     <span class="sc-seg">
       <button class="${graphPeriod==='daily'?'on':''}" onclick="setGraphPeriod('daily')">Daily</button>
@@ -2142,7 +2150,17 @@ async function disconnectHealth(){
 // history hundreds of times per draw. Callers that change what they read must use healthDataFresh()/intakeEdit() (a private copy).
 const _memo={};
 function memoUser(k,d){const key=userKey(k),raw=localStorage.getItem(key),m=_memo[key];if(m&&m.raw===raw)return m.val;let val=d;try{if(raw)val=JSON.parse(raw);}catch(e){}_memo[key]={raw,val};return val;}
-function healthData(){return Object.assign({days:{},fetched:0},memoUser('health',{}));}
+// Weights you type in (any date) sit on top of Fitbit's and win for that day, so every chart and the coach doc use them. Cached until either changes.
+let _hdC=null;
+function healthData(){
+  const base=memoUser('health',{}),wl=memoUser('weight',{});
+  if(!_hdC||_hdC.b!==base||_hdC.w!==wl){
+    const days=base.days||{};let merged=days;const ks=Object.keys(wl);
+    if(ks.length){merged=Object.assign({},days);ks.forEach(k=>{merged[k]=Object.assign({},days[k],{kg:wl[k]});});}
+    _hdC={b:base,w:wl,v:Object.assign({days:{},fetched:0},base,{days:merged})};
+  }
+  return Object.assign({},_hdC.v);
+}
 function healthDataFresh(){return Object.assign({days:{},fetched:0},userData('health',{}));}
 function hDate(d){return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()};}
 function hKey(o){return o&&o.year?`${o.year}-${String(o.month).padStart(2,'0')}-${String(o.day).padStart(2,'0')}`:null;}
@@ -2579,6 +2597,7 @@ function renderHealth(el){
   <div class="hl-tiles">${HEALTH_FIELDS.map(f=>{
     let v=d[f.k],sub=f.sub?f.sub(d):'';
     if(v==null&&f.carry){const l=healthLatest(days,f.k,dk);if(l){v=l.v;sub='Logged '+parseKey(l.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'});}}
+    if(f.k==='kg')return `<div class="hl-tile tap" onclick="openWeightEditor('${dk}')"><div class="l">${f.l}</div><div class="v">${v==null?'—':f.f(v)}</div><div class="s">${sub?sub+' · ':''}tap to ${v==null?'add':'change'}</div></div>`;
     return `<div class="hl-tile"><div class="l">${f.l}</div><div class="v">${v==null?'—':f.f(v)}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
   }).join('')}${(()=>{
     const ate=healthEaten(dk),typed=intakeData()[dk]!=null,burned=d.kcal;
@@ -2593,6 +2612,7 @@ function renderHealth(el){
   </span></div>`;
   h+=deficitCardHTML();
   h+=periodDeficitCardHTML();
+  h+=weightDeficitCardHTML();
   // The seven trend charts are collapsed by default (each shows the day's value); open the ones you want.
   h+=`<div class="hl-sec">Trends</div>`;
   HEALTH_FIELDS.forEach(f=>{
@@ -2931,10 +2951,14 @@ function renderWorkouts(el){
     <div class="ec-head"><span class="ec-date" style="font-family:'Cormorant Garamond',serif">${esc(w.name)}</span><span class="ec-meta">${(w.activities||[]).length} ${(w.activities||[]).length===1?'move':'moves'}${mins?' · ~'+mins+' min':''}</span></div>
   </div>`;}).join('');
   h+=`<div style="margin-top:14px"><button class="btn primary" style="width:100%;justify-content:center" onclick="wkNew()">+ Add a workout</button></div>`;
+  h+=wkHistoryHTML();
   el.innerHTML=h;
 }
 function wkOpen(id){wkCurId=id;wkMode='detail';renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
-function wkBackToList(){wkStopAll();wkMode='list';wkCurId=null;wkEdit=null;wkPlayer=null;renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
+function wkBackToList(){
+  // Ending a workout part-way still saves it (if it ran for at least a minute).
+  if(wkMode==='play'&&wkPlayer&&!wkPlayer.logged){const hid=wkLogPlayer(false);if(hid)showToast('Saved to your workout history',true);}
+  wkStopAll();wkMode='list';wkCurId=null;wkEdit=null;wkPlayer=null;renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
 function wkNew(){wkEdit={id:'w'+uid(),name:'',activities:[{id:'a'+uid(),name:'',desc:'',media:{type:'none'},duration:40}]};wkMode='edit';renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
 function wkEditCur(){const w=wkFind(wkCurId);if(!w)return;wkEdit=JSON.parse(JSON.stringify(w));wkMode='edit';renderWorkouts(document.getElementById('view'));window.scrollTo(0,0);}
 function wkMediaPreview(a){
@@ -3155,8 +3179,13 @@ function wkPrev(){const P=wkPlayer;if(!P||P.idx===0)return;P.idx--;P.remaining=M
 function wkNext(){const P=wkPlayer;if(!P||P.idx>=P.items.length-1)return;P.idx++;P.remaining=Math.round(P.items[P.idx].time);renderWkPlayer(document.getElementById('view'));}
 function wkDone(){
   wkStopAll();
-  const el=document.getElementById('view');
-  el.innerHTML=`<div class="wk-done"><div class="wk-done-mark">✓</div><div class="section-title" style="font-family:'Cormorant Garamond',serif;text-align:center">Workout complete</div><div class="section-sub" style="text-align:center">Nice work.</div><div class="entry-actions" style="justify-content:center;margin-top:20px"><button class="btn primary" onclick="wkBackToList()">Done</button></div></div>`;
+  const hid=wkLogPlayer(true);
+  document.getElementById('view').innerHTML=wkDoneHTML(hid);
+}
+function wkDoneHTML(hid){
+  const h=hid?wkHist().find(x=>x.id===hid):null;
+  const star=h&&h.star?`<div class="sug-line" style="text-align:center">★ +${h.star.stars} claimed (${esc(h.star.label)})</div>`:(h&&starsAllowed()?`<div style="text-align:center;margin-top:14px"><button class="btn" onclick="wkClaimStars('${hid}')">Claim stars</button></div>`:'');
+  return `<div class="wk-done"><div class="wk-done-mark">✓</div><div class="section-title" style="font-family:'Cormorant Garamond',serif;text-align:center">Workout complete</div><div class="section-sub" style="text-align:center">${h?h.min+' min saved to your history.':'Nice work.'}</div>${star}<div class="entry-actions" style="justify-content:center;margin-top:20px"><button class="btn primary" onclick="wkBackToList()">Done</button></div></div>`;
 }
 
 // ── CHRISTMAS SPRINT (temporary tab in the star section) ──
@@ -3252,6 +3281,7 @@ function renderSprint(el){
     <div class="sp-bar"><div class="sp-fill ${zDone>=zAll?'ok':''}" style="width:${pct(zDone,zAll)}%"></div></div>
     <div class="sp-chips">${rows.map(r=>chip(r,'zone')).join('')}</div>
   </div>
+  ${sprintPaceHTML(rows,cur,today)}
   <div class="graph-card">
     <div class="graph-title">Weekly check-in</div>
     <div class="graph-sub">Tap any week to log or update it. Do the final update on the Sunday evening.</div>
@@ -3425,7 +3455,7 @@ function starsRowHtml(x){
 }
 function openStarsItemMenu(kind,id){
   const s=starsData(),x=(kind==='earn'?s.earnActivities:s.spendRewards).find(i=>i.id===id);if(!x)return;
-  uiSheet(x.label,[{label:'Edit',fn:()=>openAddStarsItem(kind,id)},{label:'Delete',danger:true,fn:()=>deleteStarsItem(kind,id)}]);
+  uiSheet(x.label,(kind==='earn'?[{label:'Earn on another date…',fn:()=>earnOnDate(id)}]:[]).concat([{label:'Edit',fn:()=>openAddStarsItem(kind,id)},{label:'Delete',danger:true,fn:()=>deleteStarsItem(kind,id)}]));
 }
 function openLogMenu(id){
   const l=(starsData().log||[]).find(x=>x.id===id);if(!l)return;
@@ -3475,6 +3505,7 @@ function renderRewards(el){
       <button class="stars-tab ${rewardsTab==='spend'?'on':''}" onclick="rewardsTab='spend';rewardsSearch='';refreshRewards()">Ways to Spend</button>
     </div>
     <div class="search-wrap"><input placeholder="Search ${rewardsTab==='earn'?'ways to earn':'rewards to spend on'}…" value="${esc(rewardsSearch)}" oninput="onStarsSearchInput(this)"/></div>
+    ${rewardsTab==='earn'?stepSuggestHTML():''}
     <div id="stars-items">${starsRowsHtml()}</div>
     <div style="margin-top:14px"><button class="btn" onclick="openAddStarsItem('${rewardsTab}')">+ Add a way to ${rewardsTab==='earn'?'earn':'spend'} stars</button></div>
     ${log.length?`<div class="set-block" style="margin-top:24px"><div class="set-label">Recent activity</div>${logHtml}</div>`:''}`;
@@ -3947,6 +3978,298 @@ function closeModal(){
   document.getElementById('modal-root').innerHTML='';
 }
 
+// ── WEIGHT (typed in, any date) ──
+// Stored on this device like calories eaten. A weight typed for a day replaces Fitbit's for that day (see healthData()).
+function weightEdit(){return Object.assign({},userData('weight',{}));}
+function fitbitKg(k){return ((memoUser('health',{}).days||{})[k]||{}).kg;}
+function openWeightEditor(k){
+  openModal(`<div class="field-label">Date</div>
+    <div class="vfield"><input type="date" id="we-date" max="${dkey(new Date())}" onchange="weLoad(this.value)"/></div>
+    <div class="field-label" style="margin-top:12px">Weight</div>
+    <div class="vfield"><input id="we-kg" inputmode="decimal" autocomplete="off" placeholder="e.g. 78.4" onkeydown="if(event.key==='Enter'){event.preventDefault();weSave();}"/><span class="ie-unit">kg</span></div>
+    <div class="ie-hint" id="we-hint"></div>
+    <div class="hl-status" id="we-clear" style="margin:8px 0 0"><a onclick="weClear()">Clear this day</a></div>
+    <div class="tb-actions" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="weSave()">Save</button></div>
+    <div class="field-label" style="margin-top:18px">Last 14 days — tap a day to edit it</div>
+    <div class="ie-list" id="we-list"></div>`,'Weight');
+  weLoad(k||dkey(new Date()));
+}
+function weLoad(k){
+  const today=dkey(new Date());if(!k||k>today)k=today;
+  const di=document.getElementById('we-date');if(!di)return;di.value=k;
+  const typed=memoUser('weight',{})[k],fit=fitbitKg(k),v=typed!=null?typed:fit;
+  document.getElementById('we-kg').value=v!=null?v:'';
+  document.getElementById('we-clear').style.display=typed!=null?'':'none';
+  document.getElementById('we-hint').textContent=typed!=null?(fit!=null?`Typed in. It replaces Fitbit's ${fit} kg for this day.`:'Typed in.'):(fit!=null?'From Fitbit. Type a new number to replace it.':'Nothing logged for this day. You can add one for any past date.');
+  document.getElementById('we-list').innerHTML=Array.from({length:14},(_,i)=>dkey(addDays(new Date(),-i))).map(d=>{
+    const t=memoUser('weight',{})[d],f=fitbitKg(d),x=t!=null?t:f;
+    return `<div class="ie-row${d===k?' on':''}" onclick="weLoad('${d}')"><span>${ieDayName(d)}</span><b>${x!=null?x.toFixed(1)+' kg':'—'}</b></div>`;
+  }).join('');
+}
+function weSave(){
+  const k=document.getElementById('we-date').value,n=parseFloat(String(document.getElementById('we-kg').value).replace(',','.'));
+  if(!k){notify('Pick a date.');return;}
+  if(!(n>=20&&n<=400)){notify('Enter your weight in kg, e.g. 78.4.');return;}
+  const d=weightEdit();d[k]=Math.round(n*10)/10;setStore(userKey('weight'),d);
+  showToast(`Saved ${d[k].toFixed(1)} kg for ${ieDayName(k).toLowerCase()==='today'||ieDayName(k).toLowerCase()==='yesterday'?ieDayName(k).toLowerCase():ieDayName(k)}`,true);
+  closeModal();weightChanged();
+}
+function weClear(){const k=document.getElementById('we-date').value,d=weightEdit();if(d[k]==null)return;delete d[k];setStore(userKey('weight'),d);weightChanged();weLoad(k);}
+function weightChanged(){if(currentView==='health')showView('health');coachDocWrite();}
+
+// ── WEIGHT AGAINST DEFICIT ──
+// Your calorie deficit, turned into the weight it should take off (about 7,700 kcal a kilo: a rough rule, shown as an estimate),
+// drawn next to the weights you have logged. It starts from the first weight in the period shown.
+const KCAL_PER_KG=7700;
+function goalRuns(){
+  const days=healthData().days,t=new Date();let cur=0,best=0,run=0,done=false;
+  for(let i=1;i<=90;i++){
+    const k=dkey(addDays(t,-i)),b=(days[k]||{}).kcal,a=healthEaten(k),ok=b!=null&&a!=null&&b-a>=DEFICIT_GOAL;
+    if(ok){run++;if(run>best)best=run;}else{if(!done){cur=run;done=true;}run=0;}
+  }
+  if(!done)cur=run;
+  return {cur,best};
+}
+function wdData(){
+  const days=healthData().days,t=new Date(),today=dkey(t),keys=[];
+  for(let i=healthRange-1;i>=0;i--)keys.push(dkey(addDays(t,-i)));
+  const logged=keys.filter(k=>days[k]&&days[k].kg!=null);
+  if(!logged.length)return {keys,none:true};
+  const a=logged[0],w0=days[a].kg;let cum=0,missed=0,counted=0;const rows=[];
+  keys.forEach(k=>{
+    if(k<a)return;
+    const d=days[k]||{};
+    rows.push({k,act:d.kg!=null?d.kg:null,exp:w0-cum/KCAL_PER_KG,cum});
+    if(k<today){const ate=healthEaten(k);if(d.kcal!=null&&ate!=null){cum+=d.kcal-ate;counted++;}else missed++;}
+  });
+  const lastIdx=(()=>{for(let i=rows.length-1;i>=0;i--)if(rows[i].act!=null)return i;return 0;})(),L=rows[lastIdx];
+  return {keys,rows,w0,a,last:L,lastW:L.act,expAtLast:L.exp,cumAtLast:L.cum,missed,counted};
+}
+function weightDeficitChartSVG(rows){
+  const W=320,H=180,padL=36,padR=10,padT=12,padB=30,n=rows.length,vals=[];
+  rows.forEach(r=>{vals.push(r.exp);if(r.act!=null)vals.push(r.act);});
+  let min=Math.floor((Math.min(...vals)-.3)*2)/2,max=Math.ceil((Math.max(...vals)+.3)*2)/2;if(max-min<1)max=min+1;if(Math.round((max-min)*2)%2)max+=.5; // an even number of half-kilos, so the middle grid line is a round number
+  const plotW=W-padL-padR,plotH=H-padT-padB,x=i=>padL+(n===1?plotW/2:(i/(n-1))*plotW),y=v=>padT+plotH-((v-min)/(max-min))*plotH;
+  let g='';for(let i=0;i<=2;i++){const gv=min+(max-min)*(i/2),gy=y(gv);g+=`<line class="grid" x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}"/><text class="yl" x="${padL-4}" y="${gy+3}" text-anchor="end">${gv.toFixed(1)}</text>`;}
+  const exp=rows.map((r,i)=>`${i?'L':'M'}${x(i)},${y(r.exp)}`).join(' ');
+  let act='',pen=false;rows.forEach((r,i)=>{if(r.act==null)return;act+=`${pen?'L':'M'}${x(i)},${y(r.act)} `;pen=true;});
+  const dots=n>45?'':rows.map((r,i)=>r.act!=null?`<circle class="dot" cx="${x(i)}" cy="${y(r.act)}" r="3.5"/>`:'').join('');
+  const step=Math.ceil(n/6);
+  const xl=rows.map((r,i)=>{if(n>6&&i!==n-1&&(i%step!==0||n-1-i<step))return '';return `<text class="xl" x="${x(i)}" y="${H-10}" text-anchor="middle">${esc(bucketLabel(r.k,'daily'))}</text>`;}).join('');
+  const pts=rows.map((r,i)=>[Math.round(x(i)*10)/10,Math.round(y(r.act!=null?r.act:r.exp)*10)/10,bucketTip(r.k,'daily'),(r.act!=null?`Scale ${r.act.toFixed(1)} kg · `:'')+`deficit predicts ${r.exp.toFixed(1)} kg`]);
+  return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}<path class="ln ln-target" d="${exp}"/><path class="ln" d="${act}"/>${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
+}
+function weightDeficitCardHTML(){
+  const d=wdData(),runs=goalRuns(),fm=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const streak=`<div class="def-sum">Goal met <b>${runs.cur} day${runs.cur===1?'':'s'} in a row</b> · best run in the last 90 days: ${runs.best}</div>`;
+  const btns=`<div class="set-row" style="margin:8px 0 10px"><button class="btn small" onclick="openWeightEditor('${dkey(new Date())}')">Add / change a weight</button><button class="btn small" onclick="openIntakeEditor()">Add calories eaten</button></div>`;
+  const head=`<div class="graph-title">Weight and deficit</div><div class="graph-sub">Where your calorie deficit should take the scale (about ${KCAL_PER_KG.toLocaleString('en-GB')} kcal a kilo, an estimate) beside the weights you have logged. You can add a weight or calories for any past date.</div>`;
+  if(d.none)return `<div class="graph-card">${head}${streak}<div class="empty-note" style="padding:18px 6px">No weight logged in this period yet. Add one (Fitbit's scale weights also appear here) and the line starts from it.</div>${btns}</div>`;
+  const chg=d.lastW-d.w0,pred=-d.cumAtLast/KCAL_PER_KG,gap=d.lastW-d.expAtLast;
+  const sgn=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
+  const first=d.rows.findIndex(r=>r.act!=null);
+  let lines=`<div class="def-sum">Scale: <b>${sgn(chg)} kg</b> since ${fm(d.a)} (${d.w0.toFixed(1)} → ${d.lastW.toFixed(1)})</div>`;
+  lines+=`<div class="def-sum">Deficit adds up to <b>${fkcal(d.cumAtLast)} kcal</b>, about <b>${sgn(pred)} kg</b></div>`;
+  if(d.last.k!==d.a)lines+=`<div class="def-sum" style="color:var(--muted)">${Math.abs(gap)<.15?'The scale is tracking your deficit.':gap>0?`The scale is ${gap.toFixed(1)} kg higher than the deficit predicts.`:`The scale is ${(-gap).toFixed(1)} kg lower than the deficit predicts.`}${d.missed?` ${d.missed} day${d.missed===1?'':'s'} had no calories burned or eaten and count as zero.`:''}</div>`;
+  return `<div class="graph-card">${head}
+    <div class="def-legend"><span><i class="lg-target"></i>Predicted from deficit</span><span><i></i>Logged weight</span></div>
+    ${streak}${lines}${weightDeficitChartSVG(d.rows)}${btns}</div>`;
+}
+
+// ── FITBIT STEP SUGGESTION (a suggestion only: stars are for things you did on purpose) ──
+let stepSugDay=null;
+function stepTiers(){return (starsData().earnActivities||[]).map(a=>{const m=/^\s*([\d,]+)\s*steps?\s*$/i.exec(a.label);return m?{id:a.id,label:a.label,n:parseInt(m[1].replace(/,/g,''),10),stars:a.stars}:null;}).filter(Boolean).sort((a,b)=>b.n-a.n);}
+function starsLoggedOn(k,label){const t0=parseKey(k).getTime(),t1=t0+86400000;return (starsData().log||[]).some(l=>l.type==='earn'&&l.label===label&&l.at>=t0&&l.at<t1);}
+function earnLogged(label,stars,k){
+  const s=starsData(),at=(k&&k!==dkey(new Date()))?parseKey(k).getTime()+12*3600000:Date.now();
+  s.balance=(s.balance||0)+stars;s.log=(s.log||[]).concat([{id:uid(),type:'earn',label,stars,at}]);saveStars(s);return s;
+}
+function stepSuggestHTML(){
+  const days=healthData().days;if(!Object.keys(days).length)return '';
+  const t=dkey(new Date()),k=stepSugDay||t,d=days[k]||{},steps=d.steps,tiers=stepTiers(),hit=steps!=null?tiers.find(x=>steps>=x.n):null;
+  const oldest=dkey(addDays(new Date(),-29));
+  const nav=`<div class="hl-day" style="margin:2px 0 8px"><button class="icon-btn" onclick="stepSugShift(-1)" ${k<=oldest?'disabled style="opacity:.3"':''}>‹</button><span>${k===t?'Today':esc(ieDayName(k))}</span><button class="icon-btn" onclick="stepSugShift(1)" ${k>=t?'disabled style="opacity:.3"':''}>›</button></div>`;
+  let body=nav;
+  if(steps==null)body+=`<div class="sug-line">Fitbit has no steps for this day.</div>`;
+  else{
+    body+=`<div class="sug-line">Fitbit counted <b>${Math.round(steps).toLocaleString('en-GB')} steps</b>${d.activeMin!=null?` and ${d.activeMin} active minutes`:''}${k===t?' so far':''}.</div>`;
+    if(hit){
+      const done=starsLoggedOn(k,hit.label);
+      body+=`<div class="sug-line">Biggest step reward that day: <b>${esc(hit.label)}</b> (+${hit.stars} ★).</div><button class="btn small" ${done?'disabled':''} onclick="claimStepStars('${hit.id}','${k}')">${done?'Already earned ✓':`Earn +${hit.stars} ★ for ${k===t?'today':esc(ieDayName(k))}`}</button>`;
+    }else body+=`<div class="sug-line">Not enough for the smallest step reward${tiers.length?' ('+esc(tiers[tiers.length-1].label)+')':''}.</div>`;
+  }
+  body+=`<div class="sug-line" style="color:var(--muted);font-size:.78rem">Only a suggestion. Claim it if you went out and did it on purpose; ordinary daily steps don't count. Active minutes are not the same as zone minutes.</div>`;
+  return accHTML('earn-fitbit','Fitbit suggestion',steps!=null?Math.round(steps).toLocaleString('en-GB')+' steps':'no steps',body);
+}
+function stepSugShift(n){const t=dkey(new Date()),k=dkey(addDays(parseKey(stepSugDay||t),n));stepSugDay=k>t?t:k;refreshRewards();}
+function claimStepStars(id,k){
+  const a=(starsData().earnActivities||[]).find(x=>x.id===id);if(!a||starsLoggedOn(k,a.label))return;
+  const s=earnLogged(a.label,a.stars,k);showToast('+'+a.stars+' ★ earned',true);bumpBalance(s.balance);refreshRewards();
+}
+async function earnOnDate(id){
+  const a=(starsData().earnActivities||[]).find(x=>x.id===id);if(!a)return;
+  const v=await uiPrompt('Which day did you do this?',{title:a.label,ok:'Earn +'+a.stars+' ★',input:{type:'date',value:dkey(new Date())}});
+  if(v===null)return;
+  const k=String(v).trim(),t=dkey(new Date());
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||k>t){notify('Pick a date up to today.');return;}
+  const s=earnLogged(a.label,a.stars,k);showToast(`+${a.stars} ★ on ${ieDayName(k).toLowerCase()==='today'?'today':ieDayName(k)}`,true);bumpBalance(s.balance);refreshRewards();
+}
+
+// ── SPRINT PACE ──
+function sprintPaceHTML(rows,cur,today){
+  if(today<SPRINT.start||today>SPRINT.end)return '';
+  const f=n=>Math.round(n).toLocaleString('en-GB'),zDone=rows.reduce((a,r)=>a+(r.zone?r.zone.v:0),0),zAll=rows.reduce((a,r)=>a+r.zoneTarget,0);
+  const leftAll=sprintDiff(today,SPRINT.end)+1,leftWk=sprintDiff(today,cur.end)+1;
+  const wkNeed=Math.max(0,cur.zoneTarget-(cur.zone?cur.zone.v:0)),allNeed=Math.max(0,zAll-zDone);
+  const per=(n,d)=>d>0?Math.ceil(n/d):0;
+  let h=`<div class="graph-card"><div class="graph-title">Pace</div><div class="graph-sub">What it takes to finish, counting today.</div>`;
+  h+=`<div class="wr-row"><span>Zone minutes this week</span><b>${wkNeed?`${f(wkNeed)} to go`:'target reached ✓'}<small>${wkNeed?`${f(per(wkNeed,leftWk))} a day for ${leftWk} day${leftWk===1?'':'s'}`:`${f(cur.zone?cur.zone.v:0)} of ${f(cur.zoneTarget)}`}</small></b></div>`;
+  h+=`<div class="wr-row"><span>Zone minutes, whole sprint</span><b>${allNeed?`${f(allNeed)} to go`:'target reached ✓'}<small>${allNeed?`about ${f(per(allNeed,leftAll))} a day for the ${leftAll} days left`:`${f(zDone)} of ${f(zAll)}`}</small></b></div>`;
+  const rd=cur.reading&&cur.reading.days?cur.reading.days.length:0,needD=Math.ceil(SPRINT.readingMin/100*cur.days-1e-9),toGo=Math.max(0,needD-rd);
+  h+=`<div class="wr-row"><span>Reading days this week</span><b>${toGo?`${toGo} more`:'target reached ✓'}<small>${toGo?`${rd} of ${needD} ticked, ${leftWk} day${leftWk===1?'':'s'} left`:`${rd} of ${cur.days} days ticked`}</small></b></div>`;
+  const days=healthData().days;let am=0,any=false;for(let i=0;i<cur.days;i++){const k=sprintAdd(cur.start,i);if(k>today)break;const v=(days[k]||{}).activeMin;if(v!=null){am+=v;any=true;}}
+  if(any)h+=`<div class="wr-row"><span>Fitbit active minutes this week</span><b>${f(am)}<small>for reference only: zone minutes count hard minutes double</small></b></div>`;
+  return h+`</div>`;
+}
+
+// ── WORKOUT HISTORY ──
+function wkHist(){return workoutsData().history||[];}
+function wkRerender(){if(currentView==='workouts'&&wkMode==='list')renderWorkouts(document.getElementById('view'));}
+function wkElapsed(P){const lim=P.phase==='rest'?P.restNext:P.idx;let s=0;for(let i=0;i<lim;i++)s+=P.items[i].time;if(P.phase!=='rest')s+=P.items[P.idx].time-P.remaining;return Math.round(s);}
+function wkLogPlayer(complete){
+  const P=wkPlayer;if(!P||P.logged)return null;
+  const secs=complete?P.total:wkElapsed(P);if(secs<60)return null;
+  const w=wkFind(P.id)||{},id=uid();
+  P.logged=true;
+  saveWorkouts({history:wkHist().concat([{id,wid:P.id,name:w.name||'Workout',date:dkey(new Date()),min:Math.round(secs/60),planned:Math.round(P.total/60),partial:!complete,at:Date.now()}])});
+  return id;
+}
+function wkHistoryHTML(){
+  const hist=wkHist().slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.at-a.at));
+  const mon=weekMonday(new Date()),wk=hist.filter(x=>x.date>=mon),mins=wk.reduce((a,x)=>a+x.min,0);
+  let h=`<div class="hl-sec" style="margin-top:26px">History</div>`;
+  if(!hist.length)h+=`<div class="empty-note">Workouts you finish are saved here. You can also log one you did earlier.</div>`;
+  else{
+    h+=`<div class="def-sum">This week: <b>${wk.length} workout${wk.length===1?'':'s'}</b> · ${mins} min</div>`;
+    h+=hist.slice(0,12).map(x=>`<div class="tpl-list-item"><span class="tli-name">${esc(x.name)}<span class="tli-tag">${esc(ieDayName(x.date))} · ${x.min} min${x.partial?' · ended early':''}${x.star?' · ★ '+x.star.stars:''}</span></span><span class="tli-actions"><button class="icon-btn more" title="More" aria-label="More options" onclick="wkHistMenu('${x.id}')">${MORE_ICO}</button></span></div>`).join('');
+    if(hist.length>12)h+=`<div class="sp-note">Showing the latest 12 of ${hist.length}.</div>`;
+  }
+  return h+`<div style="margin-top:12px"><button class="btn" onclick="openWkLog()">+ Log a past workout</button></div>`;
+}
+function wkHistMenu(id){
+  const x=wkHist().find(i=>i.id===id);if(!x)return;
+  const acts=[{label:'Change date or minutes',fn:()=>openWkLog(id)}];
+  if(starsAllowed()&&!x.star)acts.push({label:'Claim stars',fn:()=>wkClaimStars(id)});
+  acts.push({label:'Delete',danger:true,fn:()=>wkHistDelete(id)});
+  uiSheet(`${x.name} · ${ieDayName(x.date)}`,acts);
+}
+function wkHistDelete(id){
+  const old=wkHist(),x=old.find(i=>i.id===id);if(!x)return;
+  saveWorkouts({history:old.filter(i=>i.id!==id)});wkRerender();
+  undoable(x.star?'Workout removed (its stars stay in your log)':'Workout removed',()=>{saveWorkouts({history:old});wkRerender();});
+}
+function openWkLog(id){
+  const list=workoutsData().list||[];if(!list.length){notify('Add a workout first.');return;}
+  const h=id?wkHist().find(x=>x.id===id):null,sel=h?h.wid:list[0].id,w0=list.find(w=>w.id===sel)||list[0];
+  const defMin=h?h.min:Math.max(1,Math.round((w0.activities||[]).reduce((a,x)=>a+(x.duration||0),0)/60));
+  openModal(`<div class="field-label">Workout</div>
+    <div class="vfield"><select id="wl-w" style="width:100%">${list.map(w=>`<option value="${esc(w.id)}" ${w.id===sel?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
+    <div class="field-label" style="margin-top:12px">Date</div>
+    <div class="vfield"><input type="date" id="wl-d" max="${dkey(new Date())}" value="${h?h.date:dkey(new Date())}"/></div>
+    <div class="field-label" style="margin-top:12px">Minutes</div>
+    <div class="vfield"><input id="wl-m" inputmode="numeric" autocomplete="off" value="${defMin}"/><span class="ie-unit">min</span></div>
+    <div class="tb-actions"><button class="btn primary" onclick="wkLogSave('${id||''}')">Save</button><button class="btn" onclick="closeModal()">Cancel</button></div>`,id?'Edit workout':'Log a past workout');
+}
+function wkLogSave(id){
+  const wid=document.getElementById('wl-w').value,d=document.getElementById('wl-d').value,m=parseInt(String(document.getElementById('wl-m').value).replace(/[^0-9]/g,''),10),w=wkFind(wid);
+  if(!w){notify('Pick a workout.');return;}
+  if(!d||d>dkey(new Date())){notify('Pick a date up to today.');return;}
+  if(!(m>0)){notify('Enter how many minutes.');return;}
+  let hist=wkHist().slice();
+  if(id){hist=hist.map(x=>x.id===id?Object.assign({},x,{wid,name:w.name,date:d,min:m}):x);}
+  else hist.push({id:uid(),wid,name:w.name,date:d,min:m,planned:m,partial:false,at:Date.now()});
+  saveWorkouts({history:hist});closeModal();wkRerender();showToast('Workout saved',true);
+}
+function wkClaimStars(hid){
+  const x=wkHist().find(i=>i.id===hid);if(!x)return;
+  const opts=(starsData().earnActivities||[]).filter(a=>/weight|sport|session|workout/i.test(a.label));
+  if(!opts.length){notify('Add a way to earn stars for workouts first (Rewards tab).');return;}
+  uiSheet('Claim stars for this workout',opts.map(a=>({label:`${a.label} · +${a.stars} ★`,fn:()=>{
+    const s=earnLogged(a.label,a.stars,x.date);
+    saveWorkouts({history:wkHist().map(i=>i.id===hid?Object.assign({},i,{star:{label:a.label,stars:a.stars}}):i)});
+    showToast('+'+a.stars+' ★ earned',true);
+    if(wkMode==='play'&&wkPlayer&&wkPlayer.logged&&currentView==='workouts'&&!document.querySelector('.wk-controls'))document.getElementById('view').innerHTML=wkDoneHTML(hid);else wkRerender();
+  }})));
+}
+
+// ── WEEKLY REVIEW (any week, back dated) ──
+let wrWeek=null;
+function reviewData(mon){
+  const keys=Array.from({length:7},(_,i)=>dkey(addDays(parseKey(mon),i))),today=dkey(new Date()),sofar=keys.filter(k=>k<=today),past=keys.filter(k=>k<today);
+  const days=healthData().days,all=getEntriesRaw(),sum=a=>a.reduce((x,y)=>x+y,0),r={mon,keys,sofar:sofar.length,current:keys.includes(today)};
+  r.written=sofar.filter(k=>{const e=all[k];return e&&!e.deleted&&entryHasContent(e);}).length;
+  const set=sofar.map(k=>all[k]).filter(e=>e&&!e.deleted&&(e.done===true||e.done===false));r.oneSet=set.length;r.oneKept=set.filter(e=>e.done===true).length;
+  const cards=(scorecardData().cards||[]).filter(c=>c.date>=keys[0]&&c.date<=keys[6]).sort((a,b)=>a.date<b.date?-1:1);r.card=cards.length?scoreCard(cards[cards.length-1]):null;
+  const t0=parseKey(keys[0]).getTime(),t1=t0+7*86400000,wl=(starsData().log||[]).filter(l=>l.at>=t0&&l.at<t1);
+  r.earned=sum(wl.filter(l=>l.type==='earn').map(l=>l.stars||0));r.spent=sum(wl.filter(l=>l.type==='spend').map(l=>l.stars||0));
+  const defs=past.map(k=>{const b=(days[k]||{}).kcal,a=healthEaten(k);return b!=null&&a!=null?b-a:null;}).filter(v=>v!=null);
+  r.defN=defs.length;r.defTotal=sum(defs);r.defAvg=defs.length?Math.round(r.defTotal/defs.length):null;r.defMet=defs.filter(v=>v>=DEFICIT_GOAL).length;
+  const kgs=sofar.map(k=>(days[k]||{}).kg).filter(v=>v!=null);r.kgFirst=kgs.length?kgs[0]:null;r.kgLast=kgs.length?kgs[kgs.length-1]:null;
+  const v=(ks,f)=>ks.map(k=>(days[k]||{})[f]).filter(x=>x!=null);
+  const st=v(past,'steps'),sl=v(sofar,'sleepMin'),am=v(sofar,'activeMin');
+  r.steps=st.length?Math.round(sum(st)/st.length):null;r.sleep=sl.length?Math.round(sum(sl)/sl.length):null;r.active=am.length?sum(am):null;
+  const wk=wkHist().filter(x=>x.date>=keys[0]&&x.date<=keys[6]);r.wkN=wk.length;r.wkMin=sum(wk.map(x=>x.min));
+  r.sprint=null;
+  if(starsAllowed()){const sw=sprintWeeks().find(w=>w.start<=keys[6]&&w.end>=keys[0]);if(sw){const x=sprintResults()[sw.end]||{};r.sprint={n:sw.n,zone:x.zone?x.zone.v:null,target:sw.zoneTarget,days:x.reading&&x.reading.days?x.reading.days.length:null,of:sw.days};}}
+  r.note=userData('reviews',{})[mon]||null;
+  return r;
+}
+function reviewNudgeHTML(){
+  const now=new Date(),dow=now.getDay();let mon=null;
+  if(dow===0)mon=weekMonday(now);else if(dow===1)mon=dkey(addDays(parseKey(weekMonday(now)),-7));else return '';
+  if(userData('reviews',{})[mon])return '';
+  return `<div class="hl-nudge" onclick="openWeeklyReview('${mon}')"><span>${dow===0?'Your week is ready to review':'Review last week'}</span><b>Open</b></div>`;
+}
+function openWeeklyReview(mon){wrWeek=mon||weekMonday(new Date());renderWeeklyReview();}
+function wrShift(n){const cur=weekMonday(new Date()),k=dkey(addDays(parseKey(wrWeek),7*n));wrWeek=k>cur?cur:k;renderWeeklyReview();}
+function renderWeeklyReview(){
+  const r=reviewData(wrWeek),cur=weekMonday(new Date()),fm=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const f=n=>Math.round(n).toLocaleString('en-GB'),row=(l,val,sub)=>`<div class="wr-row"><span>${l}</span><b>${val}${sub?`<small>${sub}</small>`:''}</b></div>`;
+  const sgn=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
+  let h=`<div class="hl-day" style="margin:-6px 0 4px"><button class="icon-btn" onclick="wrShift(-1)">‹</button><span>${r.mon===cur?'This week · ':''}${fm(r.keys[0])} – ${fm(r.keys[6])}</span><button class="icon-btn" onclick="wrShift(1)" ${r.mon===cur?'disabled style="opacity:.3"':''}>›</button></div>`;
+  if(r.current)h+=`<div class="sp-note">This week isn't over, so these are the numbers so far.</div>`;
+  h+=`<div class="wr-sec">Journal</div>`+row('Days written',`${r.written} of ${r.sofar}`)+row('One thing kept',r.oneSet?`${r.oneKept} of ${r.oneSet}`:'—');
+  if(r.card)h+=row('Scorecard',`${r.card.net>0?'+':''}${r.card.net} net`,`${r.card.good} good · ${r.card.bad} to work on`);
+  if(starsAllowed())h+=`<div class="wr-sec">Stars</div>`+row('Earned',`${f(r.earned)} ★`)+(r.spent?row('Spent',`${f(r.spent)} ★`):'');
+  h+=`<div class="wr-sec">Food and weight</div>`;
+  h+=row('Average deficit',r.defN?`${fkcal(r.defAvg)} kcal a day`:'—',r.defN?`goal met ${r.defMet} of ${r.defN} logged days`:'no finished days with both figures');
+  if(r.kgLast!=null)h+=row('Weight',r.kgFirst!==r.kgLast?`${r.kgFirst.toFixed(1)} → ${r.kgLast.toFixed(1)} kg`:`${r.kgLast.toFixed(1)} kg`,r.defN?`deficit predicts about ${sgn(-r.defTotal/KCAL_PER_KG)} kg`:'');
+  else h+=row('Weight','—','nothing logged this week');
+  h+=`<div class="wr-sec">Fitbit</div>`+row('Steps',r.steps!=null?`${f(r.steps)} a day`:'—')+row('Sleep',r.sleep!=null?`${fmtHM(r.sleep)} a night`:'—')+row('Active minutes',r.active!=null?`${f(r.active)} min`:'—');
+  h+=`<div class="wr-sec">Workouts</div>`+row('Sessions',`${r.wkN}`,r.wkN?`${r.wkMin} min in total`:'');
+  if(r.sprint)h+=`<div class="wr-sec">Christmas sprint · week ${r.sprint.n}</div>`+row('Zone minutes',r.sprint.zone!=null?`${f(r.sprint.zone)} of ${f(r.sprint.target)}`:'not logged')+row('Reading days',r.sprint.days!=null?`${r.sprint.days} of ${r.sprint.of}`:'not logged');
+  const n=r.note||{};
+  h+=`<div class="wr-sec">What went well</div><textarea class="wr-note" id="wr-well" placeholder="A win from this week…" onchange="wrSaveNote()">${esc(n.well||'')}</textarea>
+    <div class="wr-sec">What to change</div><textarea class="wr-note" id="wr-change" placeholder="One thing to do differently…" onchange="wrSaveNote()">${esc(n.change||'')}</textarea>
+    <div class="tb-actions" style="margin-top:14px"><button class="btn primary" onclick="wrSaveNote(true)">Save review</button><button class="btn" onclick="closeModal()">Close</button></div>`;
+  if(!(settingsData().reminders||[]).some(x=>/weekly review/i.test(x.label||'')))h+=`<div class="hl-status" style="margin-top:10px"><a onclick="wrAddReminder()">Remind me every Sunday evening</a></div>`;
+  openModal(h,'Weekly review');
+}
+function wrSaveNote(done){
+  const w=document.getElementById('wr-well'),c=document.getElementById('wr-change');if(!w||!c)return;
+  const all=Object.assign({},userData('reviews',{})),well=w.value.trim(),change=c.value.trim();
+  if(well||change)all[wrWeek]={well,change,at:Date.now()};else delete all[wrWeek];
+  setStore(userKey('reviews'),all);
+  if(done){closeModal();showToast('Review saved',true);if(currentView==='today')showView('today');}
+}
+function wrAddReminder(){
+  const s=settingsData(),all=(s.reminders||[]).slice();
+  all.push({id:'r'+uid(),label:'Time for your weekly review',time:'19:00',days:[0],enabled:true});
+  saveSettings({reminders:all});showToast('Reminder added for Sundays at 7pm',true);
+  if(('Notification' in window)&&Notification.permission==='default')requestNotifPermission();
+  renderWeeklyReview();
+}
+
 // ── WALLPAPER (a photo that changes every day, faded behind the app) ──
 // Photos stay on this device only (IndexedDB, keys wp_<id> and wpt_<id> in the photos store; they are never synced or backed up and
 // are never listed by the photo sync). Only {on,vis} lives in settings; the rotation state is device-local.
@@ -4177,6 +4500,7 @@ const USE_LABELS={
 'sprintOpen':'Open a sprint week','sprintSave':'Save a sprint week','sprintToggleDay':'Tick a sprint reading day','sprintClear':'Clear a sprint week',
 'editReminder':'Edit a reminder','saveReminder':'Save a reminder','openReminderMenu':'Reminder menu','toggleReminderDay':'Reminder weekdays','requestNotifPermission':'Allow notifications',
 'enableDriveSync':'Turn sync on','disableDriveSync':'Turn sync off','driveSyncNow':'Sync now','toggleBkBackup':'Drive backup on / off','bkBackupNow':'Back up to Drive now','bkDisconnect':'Disconnect Drive backup','openBkFolderPicker':'Choose Drive backup folder','exportBackup':'Download full backup','signOut':'Sign out',
+'openWeightEditor':'Add / change a weight','weSave':'Save a weight','stepSugShift':'Fitbit step suggestion: change day','claimStepStars':'Claim step stars','earnOnDate':'Earn stars on another date','openWeeklyReview':'Weekly review','wrShift':'Weekly review: change week','wrSaveNote':'Save weekly review notes','wrAddReminder':'Add Sunday review reminder','openWkLog':'Log a past workout','wkLogSave':'Save a logged workout','wkHistMenu':'Workout history menu','wkClaimStars':'Claim workout stars',
 'wpNext':'Wallpaper: next photo','wpPrev':'Wallpaper: previous photo','wpPhotoMenu':'Wallpaper: photo menu','wpRemoveAll':'Wallpaper: remove all'
 };
 function useLabel(k){return USE_LABELS[k]||k;}
