@@ -44,5 +44,51 @@ self.addEventListener('notificationclick',e=>{
   }));
 });
 self.addEventListener('message',e=>{if(e.data&&e.data.type==='reminders-state')e.waitUntil(idbSet('state',e.data.state));});
-self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+// ── APP SHELL CACHE (stale-while-revalidate) ──
+// The app page is answered from the cache straight away (no network wait on open), and a fresh copy is fetched in the background.
+// If that copy differs, it replaces the cached one and the page is told, so it can offer a one-tap reload. A new push therefore
+// shows up the next time the app is opened, or immediately when 'Update ready' is tapped.
+const SHELL='daybook-shell-v1';
+const SHELL_URLS=['./','index.html','manifest.json','icon.svg'];
+self.addEventListener('install',e=>{
+  self.skipWaiting();
+  e.waitUntil(caches.open(SHELL).then(c=>Promise.all(SHELL_URLS.map(u=>fetch(u,{cache:'no-cache'}).then(r=>r.ok&&c.put(u,r)).catch(()=>{})))));
+});
+self.addEventListener('activate',e=>e.waitUntil(
+  caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('daybook-shell-')&&k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim())
+));
+function isShell(url){
+  if(url.origin!==self.location.origin)return false;
+  const p=url.pathname,base=self.location.pathname.replace(/sw\.js$/,'');
+  return p===base||p===base+'index.html'||p===base+'manifest.json'||p===base+'icon.svg';
+}
+async function revalidate(req,key,cache,notify){
+  try{
+    const fresh=await fetch(req.url,{cache:'no-cache'});
+    if(!fresh||!fresh.ok)return;
+    const old=await cache.match(key,{ignoreSearch:true});
+    let changed=true;
+    if(old){const [a,b]=await Promise.all([old.clone().text(),fresh.clone().text()]);changed=a!==b;}
+    if(changed){
+      await cache.put(key,fresh.clone());
+      if(notify&&old){const cs=await self.clients.matchAll({type:'window'});cs.forEach(c=>c.postMessage({type:'update-ready'}));}
+    }
+  }catch(e){}
+}
+self.addEventListener('fetch',e=>{
+  const req=e.request;
+  if(req.method!=='GET')return;
+  const url=new URL(req.url);
+  if(!isShell(url))return;
+  const key=req.mode==='navigate'?new Request(self.registration.scope+'index.html'):req;
+  e.respondWith((async()=>{
+    const cache=await caches.open(SHELL);
+    const hit=await cache.match(key,{ignoreSearch:true});
+    if(hit){e.waitUntil(revalidate(req,key,cache,req.mode==='navigate'));return hit;}
+    try{
+      const net=await fetch(req);
+      if(net&&net.ok)cache.put(key,net.clone());
+      return net;
+    }catch(err){const any=await cache.match(key,{ignoreSearch:true});if(any)return any;throw err;}
+  })());
+});

@@ -8,8 +8,10 @@
 <meta name="theme-color" content="#f7f3ee" id="theme-color-meta"/>
 <title>DAYBOOK</title>
 <link rel="manifest" href="manifest.json"/>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@400;600;700&family=Inter:wght@400;600&family=Nunito:wght@400;600;700&family=Caveat:wght@400;600&family=Patrick+Hand&family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<!-- Only the three fonts the app starts with. media="print" + onload makes this request non-blocking, so the first screen no longer waits for Google Fonts; text uses a fallback for a moment and swaps. Other fonts load when chosen/previewed (loadFontFamily / loadAllFonts). Google's sign-in script is added by loadGsi() only when nobody is signed in. -->
+<link id="fonts-core" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#f7f3ee;--panel:#fffdf9;--ink:#201810;--muted:#8b7d6b;--line:#e6dccb;--accent:#a85c32;--accent-soft:rgba(168,92,50,.12);--fs:16px}
@@ -20,7 +22,29 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.55;font-sty
 button{font-family:inherit;cursor:pointer;touch-action:manipulation;color:var(--ink)}
 a{color:var(--ink)}img{display:block;max-width:100%}select{cursor:pointer}
 ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:2px}
-body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");opacity:.35}
+
+/* WALLPAPER: one fixed layer behind everything. The page colour shows through it, so it fades towards the theme (light themes wash out,
+   dark themes darken). Cards become slightly see-through (--panel) while graph cards stay nearly solid (--panel-solid at --wp-card-hi). */
+#wp{position:fixed;inset:0;z-index:-1;pointer-events:none;background-size:cover;background-position:50% 35%;background-repeat:no-repeat;opacity:0;transition:opacity .6s ease}
+body.wp-on #wp.ready{opacity:var(--wp-vis,.25)}
+body.wp-on .graph-card,body.wp-on .hl-tile,body.wp-on .hl-err,body.wp-on .hl-nudge{background:color-mix(in srgb,var(--panel-solid) var(--wp-card-hi,94%),transparent)}
+body.wp-on :is(.section-title,.section-sub,.day-dow,.day-date,.today-jump,.field-label,.cal-title,.cal-dow,.cal-stats,.hl-sec,.hl-status,.hl-day,.def-legend,.sp-day,.sp-note,.empty-note){text-shadow:0 0 .4em var(--bg),0 0 .12em var(--bg)}
+body.wp-on header,body.wp-on #bottom-nav{background:color-mix(in srgb,var(--bg) 97%,transparent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.wp-prev{width:100%;aspect-ratio:16/9;max-height:240px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--bg);margin:6px 0 4px}
+.wp-cap{font-size:.78rem;color:var(--muted);margin-bottom:8px}
+.wp-scale{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted)}
+.wp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;margin-top:10px}
+.wp-grid .wp-t{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;overflow:hidden;padding:0;background:var(--bg);position:relative}
+.wp-grid .wp-t img{width:100%;height:100%;object-fit:cover}
+.wp-grid .wp-t.today{outline:2px solid var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){#wp{transition:none}}
+.use-list{font-size:.86rem;line-height:1.7;margin:4px 0 12px}
+.use-list b{font-weight:600}
+.use-list small{color:var(--muted)}
+/* Instant press feedback on touch (there was none, so taps felt slower than they were) */
+button:active,.nav-btn:active,.chip:active,.acc>summary:active{opacity:.6;transition:none}
+/* (The faint full-screen noise overlay was removed: it sat above every frame and cost scrolling smoothness for an almost invisible effect.) */
 
 /* AUTH */
 #auth-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;position:relative;overflow:hidden}
@@ -38,7 +62,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;b
 /* SHELL */
 #app{display:none;min-height:100vh;flex-direction:column}
 #app.visible{display:flex}
-header{position:sticky;top:0;z-index:200;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:200;background:color-mix(in srgb,var(--bg) 96%,transparent);border-bottom:1px solid var(--line)}
 .header-stripe{height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0,var(--ink) 22px,transparent 22px,transparent 44px)}
 .header-inner{max-width:720px;margin:0 auto;padding:10px 20px 8px;display:flex;align-items:baseline;justify-content:space-between}
 .brand-name{font-size:1.45rem;font-weight:700;letter-spacing:.06em}
@@ -46,7 +70,7 @@ header{position:sticky;top:0;z-index:200;background:color-mix(in srgb,var(--bg) 
 main{max-width:720px;margin:0 auto;width:100%;flex:1;padding:22px 18px calc(96px + env(safe-area-inset-bottom))}
 
 /* BOTTOM NAV */
-#bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:300;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
+#bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:300;background:color-mix(in srgb,var(--bg) 97%,transparent);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
 .nav-btn{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;padding:4px 10px;transition:color .2s}
 .nav-btn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .nav-btn.active{color:var(--accent)}
@@ -98,7 +122,7 @@ main{max-width:720px;margin:0 auto;width:100%;flex:1;padding:22px 18px calc(96px
 .photo-add-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .editor-foot{display:flex;justify-content:space-between;align-items:center;margin:6px 0 18px;font-size:.75rem;color:var(--muted);font-style:italic}
 .entry-actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}
-#file-cam,#file-lib,#file-vid-cam,#file-vid-lib,#import-file{display:none}
+#file-cam,#file-lib,#wp-lib,#file-vid-cam,#file-vid-lib,#import-file,#wk-photo,#wk-video{display:none}
 
 /* BUTTONS */
 .btn{background:var(--panel);border:1px solid var(--line);padding:9px 16px;font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink);border-radius:3px;display:inline-flex;align-items:center;gap:7px;transition:all .2s}
@@ -189,7 +213,7 @@ main{max-width:720px;margin:0 auto;width:100%;flex:1;padding:22px 18px calc(96px
 .tb-field-bottom{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .tb-field-bottom select{border:1px solid var(--line);background:var(--bg);padding:4px 6px;font-size:.78rem;border-radius:3px}
 .tb-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
-@media print{#bottom-nav,header,body::after{display:none!important}}
+@media print{#bottom-nav,header,#wp{display:none!important}}
 
 /* STARS / REWARDS */
 .stars-fab{position:fixed;right:18px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:260;width:54px;height:54px;border-radius:50%;background:var(--ink);border:none;color:#d9a848;font-size:1.5rem;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.22);transition:transform .2s}
@@ -507,6 +531,7 @@ input::placeholder,textarea::placeholder{font-style:normal}
 </style>
 </head>
 <body>
+<div id="wp"></div>
 
 <div id="auth-screen">
   <div class="auth-box">
@@ -532,6 +557,7 @@ input::placeholder,textarea::placeholder{font-style:normal}
   <nav id="bottom-nav"></nav>
   <input type="file" id="file-cam" accept="image/*" capture="environment"/>
   <input type="file" id="file-lib" accept="image/*" multiple/>
+  <input type="file" id="wp-lib" accept="image/*" multiple/>
   <input type="file" id="file-vid-cam" accept="video/*" capture="environment"/>
   <input type="file" id="file-vid-lib" accept="video/*" multiple/>
   <input type="file" id="wk-photo" accept="image/*"/>
@@ -609,10 +635,24 @@ function userData(k,d){return getStore(userKey(k),d);}
 function saveData(k,v){setStore(userKey(k),v);scheduleDriveSync();scheduleBkBackup();}
 function dkey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function parseKey(k){const p=k.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);}
-function fmtDow(d){return d.toLocaleDateString('en-GB',{weekday:'long'});}
-function fmtLong(d){return d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});}
+// Intl formatters are slow to create, so each is built once (toLocaleDateString built a new one on every call; the Health page formats ~1000 dates).
+const _dtfDow=new Intl.DateTimeFormat('en-GB',{weekday:'long'}),_dtfLong=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'}),_dtfMonth=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric'});
+// Every toLocaleDateString/TimeString('en-GB',{...}) elsewhere in the file also reuses one formatter per option set.
+(function(){
+  const c={},od=Date.prototype.toLocaleDateString,ot=Date.prototype.toLocaleTimeString;
+  function wrap(orig,kind){return function(loc,opt){
+    if(loc!=='en-GB'||!opt)return orig.call(this,loc,opt);
+    const key=kind+JSON.stringify(opt);let f=c[key];
+    if(!f){try{f=c[key]=new Intl.DateTimeFormat('en-GB',kind==='t'&&!('hour' in opt)?Object.assign({hour:'numeric',minute:'numeric'},opt):opt);}catch(e){return orig.call(this,loc,opt);}}
+    return f.format(this);
+  };}
+  Date.prototype.toLocaleDateString=wrap(od,'d');
+  Date.prototype.toLocaleTimeString=wrap(ot,'t');
+})();
+function fmtDow(d){return _dtfDow.format(d);}
+function fmtLong(d){return _dtfLong.format(d);}
 function fmtFull(d){return fmtDow(d)+' '+fmtLong(d);}
-function monthName(y,m){return new Date(y,m,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});}
+function monthName(y,m){return _dtfMonth.format(new Date(y,m,1));}
 
 // ── DATA ──
 function getEntriesRaw(){return userData('entries',{});}
@@ -633,6 +673,21 @@ function entrySnippet(e){const g=goodArr(e).filter(x=>String(x||'').trim());if(g
 function entryWords(e){const v=(e&&e.v)||{};let t=goodArr(e).join(' ')+' '+(v.intention||'')+' '+(v.notes||'');return t.split(/\s+/).filter(Boolean).length;}
 
 // ── APPEARANCE ──
+// Only EB Garamond, Cormorant Garamond and DM Sans are in the page <head>; any other writing font is requested the first time it
+// is chosen (or, for the previews in Style, all of them at once when the Style page opens).
+const CORE_FONTS=['EB Garamond','Cormorant Garamond','DM Sans'];
+const fontsAsked={};
+function addFontLink(id,families){
+  if(fontsAsked[id])return;fontsAsked[id]=1;
+  const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+families+'&display=swap';document.head.appendChild(l);
+}
+function loadFontFamily(n){
+  if(!n||CORE_FONTS.includes(n))return;
+  // Weights must match what each family really has, or Google answers 400 and the font never loads.
+  const w={'Lora':'ital,wght@0,400;0,600;1,400','Playfair Display':'wght@400;600;700','Inter':'wght@400;600','Nunito':'wght@400;600;700','Caveat':'wght@400;600','Patrick Hand':'','Space Mono':'wght@400;700'}[n];
+  addFontLink('f:'+n,'family='+encodeURIComponent(n).replace(/%20/g,'+')+(w?':'+w:''));
+}
+function loadAllFonts(){FONTS.forEach(f=>loadFontFamily(f.n));}
 function themeVars(){
   const s=settingsData();
   if(s.theme==='custom'){
@@ -648,6 +703,8 @@ function applyAppearance(){
   r.setProperty('--accent-soft',`color-mix(in srgb, ${v.accent} 12%, transparent)`);
   const f=FONTS.find(x=>x.n===s.font)||FONTS[0];
   r.setProperty('--user-font',f.css);
+  loadFontFamily(f.n);
+  wpApplyVars(v);
   r.setProperty('--fs',{s:'14.5px',m:'16px',l:'17.5px',xl:'19px'}[s.size]||'16px');
   const meta=document.getElementById('theme-color-meta');if(meta&&!String(v.bg).includes('mix'))meta.content=v.bg;
 }
@@ -698,7 +755,8 @@ function enterApp(sub,email,name){
   document.getElementById('header-date').textContent=fmtLong(new Date());
   setupFileInputs();
   showView(startView());
-  if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='open'&&e.data.view)showView(e.data.view);});
+  setTimeout(applyWallpaper,0);
+  if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='open'&&e.data.view)showView(e.data.view);if(e.data&&e.data.type==='update-ready')offerUpdate();});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   migrateInlinePhotos().then(changed=>{if(changed)refreshView(true);}).catch(()=>{});
   setupReminderSW();
@@ -706,7 +764,7 @@ function enterApp(sub,email,name){
   setInterval(checkDueRemindersForeground,60000);
   setInterval(healthTick,5*60*1000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busyNow())healthBoot(true);});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDueRemindersForeground();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkDueRemindersForeground();wpDayCheck();}});
 }
 async function signOut(){
   if(!await uiConfirm('Your journal stays saved on this device and in your Google Drive.',{title:'Sign out?',ok:'Sign out'}))return;
@@ -714,7 +772,23 @@ async function signOut(){
   sessionStorage.removeItem('journal_last_view');
   location.reload();
 }
-window.addEventListener('load',()=>{
+// The service worker opens the app from its cache instantly, then checks for a newer version in the background. When one is found
+// moments after opening (nothing typed yet), the page quietly reloads onto it, keeping you on the same tab; otherwise it just says so.
+const _pageStart=Date.now();
+function offerUpdate(){
+  if(Date.now()-_pageStart<30000&&!busyNow()){rememberView();location.reload();return;}
+  showToast('Update ready: close and reopen the app',true,4000);
+}
+// Google's sign-in script is only needed when nobody is signed in, so it is added then instead of sitting in <head>.
+function loadGsi(){
+  if(typeof google!=='undefined'&&google.accounts){initGoogle();return;}
+  if(document.getElementById('gsi-script'))return;
+  const s=document.createElement('script');s.id='gsi-script';s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=initGoogle;
+  document.head.appendChild(s);
+}
+// Starts the app. Called at the very end of this script (so every const/let below it exists) rather than on the window 'load'
+// event, which waited for the fonts and Google's script and left a returning user looking at the sign-in splash first.
+function boot(){
   checkDriveRedirect();
   checkBkDriveRedirect();
   checkHealthRedirect();
@@ -727,9 +801,8 @@ window.addEventListener('load',()=>{
       return;
     }
   }catch(e){}
-  if(typeof google!=='undefined'&&google.accounts)initGoogle();
-  else{const s=document.querySelector('script[src*="gsi"]');if(s)s.addEventListener('load',initGoogle);}
-});
+  loadGsi();
+}
 
 // ── DRIVE SYNC (redirect flow, per-day merge) ──
 function checkDriveRedirect(){
@@ -1221,12 +1294,17 @@ function showView(v){
 
 // ── JOURNAL (time-aware home + full day editor; fixed daily structure) ──
 let journalMode=null; // null = auto by clock; 'morning' | 'evening' override
-let drafts={},dsaveTimers={};
+let drafts={},dsaveTimers={},draftBase={};
 const INTENTION_PH='I will [behaviour] at [time] in [location]';
-function getDraft(k){if(!drafts[k]){const e=getEntry(k);drafts[k]=e?JSON.parse(JSON.stringify(e)):{v:{},photos:[],videos:[],created:Date.now()};if(!drafts[k].v)drafts[k].v={};}return drafts[k];}
+// draftBase[k] is the draft as it was when last loaded/saved. An entry is only written back when it really changed: before, merely
+// LOOKING at a day and leaving the Journal tab re-saved it, which bumped its 'updated' stamp (so it could beat a newer edit from
+// another device in the Drive merge) and caused a write + sync for nothing.
+function getDraft(k){if(!drafts[k]){const e=getEntry(k);drafts[k]=e?JSON.parse(JSON.stringify(e)):{v:{},photos:[],videos:[],created:Date.now()};if(!drafts[k].v)drafts[k].v={};draftBase[k]=JSON.stringify(drafts[k]);}return drafts[k];}
+function draftDirty(k){const d=drafts[k];return !!d&&JSON.stringify(d)!==draftBase[k];}
+function putDraft(k){putEntry(k,drafts[k]);draftBase[k]=JSON.stringify(drafts[k]);}
 function markSaveStatus(t){const st=document.getElementById('save-status');if(st)st.textContent=t;}
 function saveDraftSoon(k){markSaveStatus('writing…');if(dsaveTimers[k])clearTimeout(dsaveTimers[k]);dsaveTimers[k]=setTimeout(()=>commitDraft(k),600);}
-function commitDraft(k){const dft=drafts[k];if(!dft)return;if(dsaveTimers[k]){clearTimeout(dsaveTimers[k]);delete dsaveTimers[k];}if(entryHasContent(dft))putEntry(k,dft);markSaveStatus('saved ✓');}
+function commitDraft(k){const dft=drafts[k];if(!dft)return;if(dsaveTimers[k]){clearTimeout(dsaveTimers[k]);delete dsaveTimers[k];}if(entryHasContent(dft)&&draftDirty(k))putDraft(k);markSaveStatus('saved ✓');}
 // Background refreshes (a sync finishing, photos arriving) must never rebuild the screen while you are typing: that removes the box
 // you are typing in and closes the phone keyboard. They wait until you leave the field, then run.
 let pendingRefresh=false,pendingRefreshClear=false;
@@ -1247,8 +1325,8 @@ function refreshView(clearDrafts){
   showView(currentView);
 }
 document.addEventListener('focusout',()=>{if(!pendingRefresh)return;setTimeout(()=>{if(pendingRefresh&&!userIsTyping())refreshView(false);},400);});
-function flushDrafts(){Object.keys(dsaveTimers).forEach(k=>clearTimeout(dsaveTimers[k]));dsaveTimers={};Object.keys(drafts).forEach(k=>{if(entryHasContent(drafts[k]))putEntry(k,drafts[k]);});drafts={};}
-function clearDraftCache(){Object.keys(dsaveTimers).forEach(k=>clearTimeout(dsaveTimers[k]));dsaveTimers={};drafts={};}
+function flushDrafts(){Object.keys(dsaveTimers).forEach(k=>clearTimeout(dsaveTimers[k]));dsaveTimers={};Object.keys(drafts).forEach(k=>{if(entryHasContent(drafts[k])&&draftDirty(k))putDraft(k);});drafts={};draftBase={};}
+function clearDraftCache(){Object.keys(dsaveTimers).forEach(k=>clearTimeout(dsaveTimers[k]));dsaveTimers={};drafts={};draftBase={};}
 // Resize a writing box to fit its text. It used to collapse to 'auto' and re-measure on EVERY keystroke, which makes the box jump each time
 // a line wraps at the right edge and can close the phone keyboard. Now it only grows when the text no longer fits, and only re-measures
 // (shrinks) when text has been deleted.
@@ -1378,6 +1456,7 @@ function deleteDay(k){
 function setupFileInputs(){
   document.getElementById('file-cam').onchange=e=>{addPhotos(e.target.files);e.target.value='';};
   document.getElementById('file-lib').onchange=e=>{addPhotos(e.target.files);e.target.value='';};
+  document.getElementById('wp-lib').onchange=e=>{const fl=Array.from(e.target.files);e.target.value='';wpImport(fl);};
   document.getElementById('file-vid-cam').onchange=e=>{addVideos(e.target.files);e.target.value='';};
   document.getElementById('file-vid-lib').onchange=e=>{addVideos(e.target.files);e.target.value='';};
   document.getElementById('wk-photo').onchange=e=>{wkAddPhoto(e.target.files[0]);e.target.value='';};
@@ -1426,6 +1505,8 @@ function removePhoto(pid){
 // Convert any legacy inline-base64 photos (stored in localStorage) into IDB blobs + thumbs.
 function thumbFromDataURL(dataURL){return new Promise(resolve=>{const im=new Image();im.onload=()=>{const th=scaleDims(im.width,im.height,200);resolve(drawToCanvas(im,th.w,th.h).toDataURL('image/jpeg',.5));};im.onerror=()=>resolve('');im.src=dataURL;});}
 async function migrateInlinePhotos(){
+  // Nothing to do (the usual case) unless some photo still carries inline image data: check the stored text before parsing it all.
+  try{const raw=localStorage.getItem(userKey('entries'));if(!raw||raw.indexOf('"img"')<0)return false;}catch(e){}
   const all=getEntriesRaw();let changed=false;
   for(const k of Object.keys(all)){
     const e=all[k];if(!e||!Array.isArray(e.photos))continue;
@@ -1448,12 +1529,26 @@ async function migrateInlinePhotos(){
 // here and mirrored to Drive appDataFolder so they still sync across devices; only a
 // tiny thumbnail is kept in the entry itself. Videos are kept here on-device only.
 const MEDIA_DB_NAME='daybook_videos',VIDEO_STORE='videos',PHOTO_STORE='photos',MAX_VIDEO_BYTES=300*1024*1024;
+// One shared connection (it used to open a new one for every photo/video read or write).
+let _mediaDBp=null;
 function mediaDB(){
-  return new Promise((resolve,reject)=>{
+  if(_mediaDBp)return _mediaDBp;
+  _mediaDBp=new Promise((resolve,reject)=>{
     const req=indexedDB.open(MEDIA_DB_NAME,2);
     req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(VIDEO_STORE))db.createObjectStore(VIDEO_STORE);if(!db.objectStoreNames.contains(PHOTO_STORE))db.createObjectStore(PHOTO_STORE);};
-    req.onsuccess=()=>resolve(req.result);
-    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result;db.onclose=()=>{_mediaDBp=null;};db.onversionchange=()=>{try{db.close();}catch(e){}_mediaDBp=null;};resolve(db);};
+    req.onerror=()=>{_mediaDBp=null;reject(req.error);};
+  });
+  return _mediaDBp;
+}
+// All records whose key starts with a prefix, in one transaction (used for the wallpaper thumbnails).
+async function idbGetPrefix(store,prefix){
+  const db=await mediaDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readonly'),os=tx.objectStore(store),range=IDBKeyRange.bound(prefix,prefix+'￿'),out=[];
+    const rq=os.openCursor(range);
+    rq.onsuccess=()=>{const c=rq.result;if(c){out.push({key:c.key,blob:c.value});c.continue();}else resolve(out);};
+    rq.onerror=()=>reject(rq.error);
   });
 }
 async function idbPut(store,id,blob){
@@ -1597,8 +1692,11 @@ function renderEntries(el){
   const {all,keys,q,shown}=entryList();
   if(entriesTab==='calendar'){el.innerHTML=entriesHeader(keys.length)+calendarInner();return;}
   // The search box stays in place while you type; only the results underneath are redrawn (redrawing the box closed the phone keyboard).
-  el.innerHTML=entriesHeader(keys.length)+`<div class="search-wrap"><input placeholder="Search your journal…" value="${esc(searchQ)}" oninput="searchQ=this.value;entriesShown=ENTRIES_PAGE;renderEntryResults()"/></div><div id="entries-results">${entryResultsHTML(shown,all,q)}</div>`;
+  el.innerHTML=entriesHeader(keys.length)+`<div class="search-wrap"><input placeholder="Search your journal…" value="${esc(searchQ)}" oninput="searchQ=this.value;entriesShown=ENTRIES_PAGE;searchSoon()"/></div><div id="entries-results">${entryResultsHTML(shown,all,q)}</div>`;
 }
+// Search runs once you pause typing (about 0.2 s) instead of re-reading and re-searching every entry on every keystroke.
+let searchTimer=null;
+function searchSoon(){clearTimeout(searchTimer);searchTimer=setTimeout(renderEntryResults,220);}
 function renderEntryResults(){
   const box=document.getElementById('entries-results');if(!box)return;
   const {all,q,shown}=entryList();
@@ -2040,7 +2138,12 @@ async function disconnectHealth(){
   healthTokenInvalid();localStorage.removeItem(`journal_health_on_${currentUser}`);setStore(userKey('health'),{});
   showView('health');
 }
-function healthData(){return Object.assign({days:{},fetched:0},userData('health',{}));}
+// Read-only memo of a stored value: parsed again only when the stored text changed. The Health page used to re-parse the whole health
+// history hundreds of times per draw. Callers that change what they read must use healthDataFresh()/intakeEdit() (a private copy).
+const _memo={};
+function memoUser(k,d){const key=userKey(k),raw=localStorage.getItem(key),m=_memo[key];if(m&&m.raw===raw)return m.val;let val=d;try{if(raw)val=JSON.parse(raw);}catch(e){}_memo[key]={raw,val};return val;}
+function healthData(){return Object.assign({days:{},fetched:0},memoUser('health',{}));}
+function healthDataFresh(){return Object.assign({days:{},fetched:0},userData('health',{}));}
 function hDate(d){return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()};}
 function hKey(o){return o&&o.year?`${o.year}-${String(o.month).padStart(2,'0')}-${String(o.day).padStart(2,'0')}`:null;}
 function addDays(d,n){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x;}
@@ -2118,7 +2221,7 @@ async function healthFood(start,end){
 async function healthSync(){
   if(healthBusy||!getHealthToken())return;
   healthBusy=true;healthErr=null;healthAttempt=Date.now();if(currentView==='health')refreshView();
-  const hd=healthData(),days=hd.days,today=new Date();
+  const hd=healthDataFresh(),days=hd.days,today=new Date();
   const start=addDays(today,1-(hd.fetched?14:HEALTH_DAYS)),end=addDays(today,1),from=dkey(start);
   const put=(k,f,v)=>{if(!k||v==null||isNaN(v))return;(days[k]=days[k]||{})[f]=v;};
   const rk=p=>hKey(p.civilStartTime&&p.civilStartTime.date);
@@ -2210,7 +2313,8 @@ function healthAgo(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/600
 // ── Calorie deficit: target = calories burned − DEFICIT_GOAL; eaten comes from Google Health if it
 // will share it, otherwise from what you type in (typed values win, and stay on this device).
 const DEFICIT_GOAL=500;
-function intakeData(){return userData('intake',{});}
+function intakeData(){return memoUser('intake',{});}
+function intakeEdit(){return Object.assign({},userData('intake',{}));}
 // Evening reminder to type in today's calories eaten — only while today's total is still blank.
 const FOOD_REMINDER_TEXT="Evening check-in: add today's calories eaten so your deficit graph stays up to date.";
 function foodReminder(s){return Object.assign({enabled:true,time:'20:00'},(s||settingsData()).foodReminder||{});}
@@ -2261,12 +2365,12 @@ function ieSave(){
   const k=document.getElementById('ie-date').value,n=parseInt(String(document.getElementById('ie-kcal').value).replace(/[^0-9]/g,''),10);
   if(!k){notify('Pick a date.');return;}
   if(!(n>0)){notify('Enter the calories you ate, e.g. 2270.');return;}
-  const d=intakeData();d[k]=n;setStore(userKey('intake'),d);
+  const d=intakeEdit();d[k]=n;setStore(userKey('intake'),d);
   const nm=ieDayName(k);showToast(`Saved ${n.toLocaleString('en-GB')} kcal for ${/^(Today|Yesterday)$/.test(nm)?nm.toLowerCase():nm}`,true);
   closeModal();intakeChanged();
 }
 function ieClear(){
-  const k=document.getElementById('ie-date').value,d=intakeData();
+  const k=document.getElementById('ie-date').value,d=intakeEdit();
   if(d[k]==null)return;delete d[k];setStore(userKey('intake'),d);intakeChanged();ieLoad(k);
 }
 function intakeChanged(){mirrorReminders(settingsData());if(currentView==='health')showView('health');coachDocWrite();}
@@ -3711,6 +3815,7 @@ function importBackup(file){
 
 // ── SETTINGS ──
 function renderSettings(el){
+  loadAllFonts(); // the font previews below need every family
   const s=settingsData();
   const driveOn=!!localStorage.getItem(`journal_drive_on_${currentUser}`);
   const driveErr=sessionStorage.getItem('journal_drive_err')||lastSyncError;
@@ -3798,6 +3903,8 @@ function renderSettings(el){
     </div>`:''}
   </div></details>
 
+  <details class="acc" ${accOpen('st-wall')?'open':''} ontoggle="accToggle('st-wall',this.open);if(this.open)wpFillThumbs()"><summary><span class="acc-t">Wallpaper</span><span class="acc-s" id="st-wall-sum">${wpSum()}</span></summary><div class="acc-b">${wpBlock()}</div></details>
+
   <details class="acc" ${accOpen('st-font')?'open':''} ontoggle="accToggle('st-font',this.open)"><summary><span class="acc-t">Writing font</span><span class="acc-s">${esc(s.font)}</span></summary><div class="acc-b">
     <div class="sync-status" style="margin-bottom:12px">The font your journal entries are written in.</div>
     <div class="font-list">${FONTS.map(f=>`<button class="font-opt ${s.font===f.n?'on':''}" style="font-family:${f.css}" onclick="saveSettings({font:'${f.n}'});showView('settings')">${f.n}<small>${f.tag}</small></button>`).join('')}</div>
@@ -3813,8 +3920,10 @@ function renderSettings(el){
 
   ${accHTML('st-bk','Google Drive backup',bkSum,gdBlock)}
 
+  ${accHTML('st-usage','Feature use',useSum(),useBlock())}
+
   <details class="acc" ${accOpen('st-data')?'open':''} ontoggle="accToggle('st-data',this.open)"><summary><span class="acc-t">Your data</span><span class="acc-s"></span></summary><div class="acc-b">
-    <div class="sync-status">Includes your written entries, templates, settings and photos. Videos live only on the device you added them on, so they are not included here or in sync/backup above.</div>
+    <div class="sync-status">Includes your written entries, templates, settings and photos. Wallpaper photos and videos live only on the device you added them on, so they are not included here or in sync/backup above.</div>
     <div class="set-row">
       <button class="btn" onclick="exportBackup()">Download full backup</button>
       <button class="btn" onclick="document.getElementById('import-file').click()">Import backup</button>
@@ -3837,6 +3946,257 @@ function closeModal(){
   document.querySelectorAll('#modal-root [data-blob-url]').forEach(el=>{try{URL.revokeObjectURL(el.dataset.blobUrl);}catch(e){}});
   document.getElementById('modal-root').innerHTML='';
 }
+
+// ── WALLPAPER (a photo that changes every day, faded behind the app) ──
+// Photos stay on this device only (IndexedDB, keys wp_<id> and wpt_<id> in the photos store; they are never synced or backed up and
+// are never listed by the photo sync). Only {on,vis} lives in settings; the rotation state is device-local.
+const WP_MAX=200;
+function wpPrefs(){const w=settingsData().wp||{};return {on:w.on!==false,vis:typeof w.vis==='number'?Math.max(0,Math.min(100,w.vis)):35};}
+function wpMeta(){return memoUser('wpmeta',[]);}
+function wpSetMeta(m){setStore(userKey('wpmeta'),m);}
+function wpState(){return Object.assign({d:'',id:null,queue:[],hist:[],pin:null},getStore(userKey('wpstate'),{}));}
+function wpSetState(st){setStore(userKey('wpstate'),st);}
+function hexLum(h){const m=/^#?([0-9a-f]{6})$/i.exec(String(h||'').trim());if(!m)return .9;const n=parseInt(m[1],16),f=c=>{c/=255;return c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4);};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255);}
+function wpActive(){return wpPrefs().on&&wpMeta().length>0;}
+function wpApplyVars(v){
+  const r=document.documentElement.style,act=wpActive(),vis=wpPrefs().vis/100;
+  r.setProperty('--panel-solid',v.panel);
+  document.body.classList.toggle('wp-on',act);
+  if(!act)return;
+  const cap=hexLum(v.bg)>=.25?.45:.35,P=.10+(cap-.10)*vis,A=92-16*vis;
+  r.setProperty('--wp-vis',P.toFixed(3));
+  r.setProperty('--panel',`color-mix(in srgb, ${v.panel} ${A.toFixed(0)}%, transparent)`);
+  r.setProperty('--wp-card-hi','94%');
+  r.setProperty('--muted',`color-mix(in srgb, ${v.ink} 32%, ${v.muted})`);
+}
+function wpShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+// Today's photo: stable all day and across reloads; every photo is shown once before any repeats; never the same one twice in a row.
+function wpPickToday(force){
+  const meta=wpMeta(),ids=meta.map(m=>m.id);if(!ids.length)return null;
+  const st=wpState(),today=dkey(new Date());
+  st.queue=(st.queue||[]).filter(i=>ids.includes(i));
+  if(st.pin&&ids.includes(st.pin)){st.id=st.pin;st.d=today;wpSetState(st);return st.id;}
+  st.pin=null;
+  if(!force&&st.d===today&&st.id&&ids.includes(st.id)){wpSetState(st);return st.id;}
+  if(!st.queue.length){st.queue=wpShuffle(ids);if(st.queue.length>1&&st.queue[0]===st.id){const x=st.queue.shift();st.queue.push(x);}}
+  const prev=st.id;st.id=st.queue.shift();st.d=today;
+  if(prev){st.hist=(st.hist||[]).concat(prev).slice(-20);}
+  wpSetState(st);return st.id;
+}
+let _wpUrl=null;
+async function applyWallpaper(){
+  const el=document.getElementById('wp');if(!el||!currentUser)return;
+  wpApplyVars(themeVars());
+  if(!wpActive()){el.classList.remove('ready');el.dataset.id='';return;}
+  const id=wpPickToday();if(!id){el.classList.remove('ready');return;}
+  if(el.dataset.id===id)return;
+  let blob=null;try{blob=await idbGetPhoto('wp_'+id);}catch(e){}
+  if(!blob){ // its picture is gone: drop it and try another
+    wpSetMeta(wpMeta().filter(m=>m.id!==id));const st=wpState();if(st.id===id)st.id=null;if(st.pin===id)st.pin=null;wpSetState(st);
+    if(wpMeta().length){wpPickToday(true);return applyWallpaper();}
+    wpApplyVars(themeVars());el.classList.remove('ready');return;
+  }
+  const url=URL.createObjectURL(blob);
+  try{const im=new Image();im.src=url;await im.decode();}catch(e){}
+  el.style.backgroundImage=`url("${url}")`;el.dataset.id=id;el.classList.add('ready');
+  if(_wpUrl)URL.revokeObjectURL(_wpUrl);_wpUrl=url;
+  wpUpdatePreview();
+}
+function wpDayCheck(){if(!currentUser)return;const st=wpState();if(wpActive()&&st.d&&st.d!==dkey(new Date())&&!st.pin)applyWallpaper();}
+function wpNext(){const st=wpState();st.pin=null;wpSetState(st);wpPickToday(true);applyWallpaper();wpRefreshSection();}
+function wpPrev(){
+  const st=wpState(),h=st.hist||[];if(!h.length){showToast('No earlier photo yet');return;}
+  const back=h.pop();if(st.id)st.queue=[st.id].concat(st.queue||[]);st.id=back;st.hist=h;st.d=dkey(new Date());st.pin=null;wpSetState(st);applyWallpaper();wpRefreshSection();
+}
+function wpPin(id){const st=wpState();st.pin=(st.pin===id)?null:id;if(st.pin){st.id=id;st.d=dkey(new Date());}wpSetState(st);applyWallpaper();wpRefreshSection();}
+function wpToggle(){const p=wpPrefs();saveSettings({wp:{on:!p.on,vis:p.vis}});applyWallpaper();showView('settings');}
+function wpLive(v){
+  const t=themeVars(),cap=hexLum(t.bg)>=.25?.45:.35,r=document.documentElement.style;
+  r.setProperty('--wp-vis',(.10+(cap-.10)*(v/100)).toFixed(3));
+  r.setProperty('--panel',`color-mix(in srgb, ${t.panel} ${(92-16*v/100).toFixed(0)}%, transparent)`);
+}
+function wpSaveVis(v){const p=wpPrefs();saveSettings({wp:{on:p.on,vis:+v}});}
+function wpSum(){const n=wpMeta().length;return !wpPrefs().on?'Off':(n?n+(n===1?' photo':' photos'):'No photos');}
+function wpUpdatePreview(){
+  const img=document.getElementById('wp-prev');if(!img)return;
+  const id=wpState().id;if(!id)return;
+  idbGetPhoto('wp_'+id).then(b=>{if(!b)return;if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);const u=URL.createObjectURL(b);img.dataset.url=u;img.src=u;}).catch(()=>{});
+  const cap=document.getElementById('wp-cap');if(cap){const st=wpState();cap.textContent=st.pin?'Pinned: stays on this one':'Changes every day';}
+}
+function wpRefreshSection(){wpUpdatePreview();wpFillThumbs();}
+async function wpFillThumbs(){
+  const box=document.getElementById('wp-grid');if(!box)return;
+  box.querySelectorAll('img[data-url]').forEach(i=>{try{URL.revokeObjectURL(i.dataset.url);}catch(e){}});
+  const meta=wpMeta(),st=wpState();let thumbs=[];
+  try{thumbs=await idbGetPrefix(PHOTO_STORE,'wpt_');}catch(e){}
+  const by={};thumbs.forEach(t=>{by[t.key.slice(4)]=t.blob;});
+  if(!document.getElementById('wp-grid'))return;
+  box.innerHTML=meta.map(m=>`<button class="wp-t${m.id===st.id?' today':''}" onclick="wpPhotoMenu('${m.id}')"><img alt="" data-id="${m.id}"/></button>`).join('');
+  box.querySelectorAll('img').forEach(i=>{const b=by[i.dataset.id];if(b){const u=URL.createObjectURL(b);i.dataset.url=u;i.src=u;}});
+  wpUpdatePreview();
+}
+function wpPhotoMenu(id){
+  const st=wpState();
+  uiSheet('Wallpaper photo',[
+    {label:'Show this one now',fn:()=>{const s2=wpState();s2.pin=null;s2.id=id;s2.d=dkey(new Date());wpSetState(s2);applyWallpaper();wpRefreshSection();}},
+    {label:st.pin===id?'Unpin':'Pin (keep it every day)',fn:()=>wpPin(id)},
+    {label:'Remove',danger:true,fn:()=>wpRemove(id)}
+  ]);
+}
+function wpRemove(id){
+  const oldMeta=wpMeta().slice(),oldSt=wpState();
+  wpSetMeta(oldMeta.filter(m=>m.id!==id));
+  const st=Object.assign({},oldSt);st.queue=(st.queue||[]).filter(i=>i!==id);if(st.pin===id)st.pin=null;st.hist=(st.hist||[]).filter(i=>i!==id);
+  if(st.id===id){st.id=null;}wpSetState(st);
+  if(wpMeta().length)wpPickToday(true);applyWallpaper();wpRefreshSection();
+  const sum=document.getElementById('st-wall-sum');if(sum)sum.textContent=wpSum();
+  undoable('Photo removed',()=>{wpSetMeta(oldMeta);wpSetState(oldSt);document.getElementById('wp').dataset.id='';applyWallpaper();if(currentView==='settings')showView('settings');},()=>{idbDelete(PHOTO_STORE,'wp_'+id).catch(()=>{});idbDelete(PHOTO_STORE,'wpt_'+id).catch(()=>{});});
+}
+async function wpRemoveAll(){
+  if(!await uiConfirm('This removes every wallpaper photo from this device. Your Google Photos are not touched.',{title:'Remove all wallpaper photos?',ok:'Remove all'}))return;
+  const ids=wpMeta().map(m=>m.id);wpSetMeta([]);wpSetState({d:'',id:null,queue:[],hist:[],pin:null});
+  for(const id of ids){try{await idbDelete(PHOTO_STORE,'wp_'+id);await idbDelete(PHOTO_STORE,'wpt_'+id);}catch(e){}}
+  applyWallpaper();showView('settings');
+}
+// Import many photos at once. One at a time, via an object URL (not a base64 string) so a big batch does not exhaust the phone's memory.
+let wpCancel=false;
+async function processWallpaper(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image();im.src=url;await im.decode();
+    const d=scaleDims(im.naturalWidth,im.naturalHeight,1600),c=drawToCanvas(im,d.w,d.h);
+    const full=await canvasBlob(c,.72);c.width=0;
+    const t=scaleDims(im.naturalWidth,im.naturalHeight,240),tc=drawToCanvas(im,t.w,t.h);
+    const thumb=await canvasBlob(tc,.7);
+    const lc=drawToCanvas(im,8,8),px=lc.getContext('2d').getImageData(0,0,8,8).data;let sum=0;for(let i=0;i<px.length;i+=4)sum+=(px[i]*.299+px[i+1]*.587+px[i+2]*.114);
+    tc.width=0;lc.width=0;
+    return {full,thumb,lum:+(sum/(px.length/4)/255).toFixed(2)};
+  }finally{URL.revokeObjectURL(url);}
+}
+async function wpImport(fileList){
+  const files=Array.from(fileList||[]).filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name));
+  if(!files.length)return;
+  const meta=wpMeta().slice(),have=new Set(meta.map(m=>m.sig));
+  let added=0,skipped=0,dupes=0,done=0;wpCancel=false;
+  openModal(`<div style="padding:6px 2px 4px"><div id="wpi-msg" style="font-size:1rem;margin-bottom:10px">Adding photos…</div><div class="hb-track" style="height:8px;border-radius:4px;overflow:hidden"><div id="wpi-bar" style="height:100%;width:0;background:var(--accent)"></div></div><div class="set-row" style="margin-top:16px"><button class="btn" onclick="wpCancel=true">Stop</button></div></div>`,'Wallpaper photos');
+  let lock=null;try{if(navigator.wakeLock)lock=await navigator.wakeLock.request('screen');}catch(e){}
+  for(const f of files){
+    if(wpCancel)break;
+    if(meta.length>=WP_MAX){skipped+=files.length-done;break;}
+    done++;
+    const sig=f.name+'|'+f.size+'|'+f.lastModified;
+    if(have.has(sig)){dupes++;}
+    else{
+      try{
+        const r=await processWallpaper(f),id=uid()+added;
+        await idbPutPhoto('wp_'+id,r.full);await idbPutPhoto('wpt_'+id,r.thumb);
+        meta.push({id,sig,lum:r.lum,added:Date.now()});have.add(sig);added++;
+        if(added%10===0)wpSetMeta(meta);
+      }catch(e){skipped++;if(e&&e.name==='QuotaExceededError'){break;}}
+    }
+    const m=document.getElementById('wpi-msg'),b=document.getElementById('wpi-bar');
+    if(m)m.textContent=`Added ${added} of ${files.length}`;
+    if(b)b.style.width=Math.round(done/files.length*100)+'%';
+    await new Promise(r=>setTimeout(r,0));
+  }
+  wpSetMeta(meta);
+  try{if(lock)lock.release();}catch(e){}
+  closeModal();
+  const bits=[`Added ${added} photo${added===1?'':'s'}`];if(dupes)bits.push(`${dupes} already there`);if(skipped)bits.push(`${skipped} skipped`);
+  if(meta.length>=WP_MAX)bits.push(`limit is ${WP_MAX}`);
+  showToast(bits.join(' · '),added>0,3200);
+  applyWallpaper();
+  if(currentView==='settings')showView('settings');
+}
+function wpBlock(){
+  const p=wpPrefs(),n=wpMeta().length,st=wpState();
+  return `<div class="sync-status" style="margin-bottom:10px">A photo from your own collection sits faded behind the app and changes every day. Graphs and text stay readable. The photos stay on this device only; they are not synced or backed up.</div>
+    <div class="set-row"><div class="sc-seg"><button class="${p.on?'on':''}" onclick="${p.on?'':'wpToggle()'}">On</button><button class="${p.on?'':'on'}" onclick="${p.on?'wpToggle()':''}">Off</button></div></div>
+    ${n?`<img id="wp-prev" class="wp-prev" alt="Today's wallpaper"/><div class="wp-cap" id="wp-cap">${st.pin?'Pinned: stays on this one':'Changes every day'}</div>
+    <div class="set-row"><button class="btn small" onclick="wpPrev()">Previous</button><button class="btn small" onclick="wpNext()">Next</button></div>
+    <div style="margin:14px 0 2px;font-weight:600;font-size:.9rem">Photo strength</div>
+    <input type="range" min="0" max="100" step="1" value="${p.vis}" oninput="wpLive(this.value)" onchange="wpSaveVis(this.value)" aria-label="Wallpaper strength"/>
+    <div class="wp-scale"><span>Faint</span><span>Clear</span></div>`:''}
+    <div class="set-row" style="margin-top:14px"><button class="btn primary" onclick="document.getElementById('wp-lib').click()">Add photos</button></div>
+    <div class="sync-status" style="margin-top:8px">Tip: in Google Photos make an album of the pictures you want, then tap Add photos, open that album and choose Select all. You can add up to ${WP_MAX}; add in batches of about 100 if your phone limits how many it lets you pick at once.</div>
+    ${n?`<div class="wp-grid" id="wp-grid"></div><div class="set-row" style="margin-top:12px"><button class="btn small" onclick="wpRemoveAll()">Remove all wallpaper photos</button></div>`:''}`;
+}
+
+// ── FEATURE USE (local counters only: nothing is synced, backed up or sent anywhere) ──
+// A single click/change listener notes which button (the name of the function it runs, never anything you wrote) was tapped and when.
+let _use=null,_useTimer=null,_useNames=null;
+function useKey(){return 'journal_'+currentUser+'_usage';}
+function useLoad(){if(_use)return _use;let u=null;try{u=JSON.parse(localStorage.getItem(useKey())||'null');}catch(e){}_use=(u&&u.f)?u:{since:dkey(new Date()),f:{}};return _use;}
+function useFlush(){clearTimeout(_useTimer);_useTimer=null;if(_use)try{localStorage.setItem(useKey(),JSON.stringify(_use));}catch(e){}}
+function useKeyOf(code){
+  const m=/^\s*([A-Za-z_]\w*)\(\s*(?:'([^'$]*)'|\{\s*(\w+)\s*:)?/.exec(code||'');if(!m)return null;
+  const fn=m[1],arg=m[2]!=null?m[2]:(m[3]||'');
+  if(/^(close|ui[A-Z]|undo|runUndo|accToggle|bump|stop|wpLive|wpSaveVis|wpFillThumbs|autogrow|jGood|jText|jIntention|saveDraft|setCustomColor|ieLoad|ieSave|ieClear|searchSoon|if|event|this|document|window|console)/.test(fn))return null;
+  if(fn==='saveSettings'||fn==='showView'||fn==='setGraphPeriod'||fn==='setHealthRange')return arg?fn+':'+arg:fn;
+  return fn;
+}
+function useTrack(key){
+  if(!currentUser||!key||!USE_LABELS[key])return;
+  const u=useLoad(),r=u.f[key]||(u.f[key]=[0,'']);r[0]++;r[1]=dkey(new Date());
+  if(!_useTimer)_useTimer=setTimeout(useFlush,3000);
+}
+function useHandler(ev){
+  const attr=ev.type==='click'?'onclick':'onchange';
+  const el=ev.target&&ev.target.closest?ev.target.closest('['+attr+']'):null;if(!el)return;
+  useTrack(useKeyOf(el.getAttribute(attr)));
+}
+document.addEventListener('click',useHandler,true);
+document.addEventListener('change',useHandler,true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)useFlush();});
+// Every button the app has, read from its own source so "never used" can be listed.
+function useAllKeys(){
+  if(_useNames)return _useNames;
+  const out=new Set();
+  try{
+    const src=Array.from(document.scripts).map(x=>x.textContent).join('\n');
+    const re=/on(?:click|change)="([^"]*)"/g;let m;
+    while((m=re.exec(src))){const k=useKeyOf(m[1]);if(k)out.add(k);}
+    RETURN_VIEWS.forEach(v=>out.add('showView:'+v));
+  }catch(e){}
+  ['theme','font','size'].forEach(k=>out.add('saveSettings:'+k));
+  ['daily','weekly','monthly','yearly'].forEach(k=>out.add('setGraphPeriod:'+k));
+  _useNames=Array.from(out).filter(k=>USE_LABELS[k]&&!(/^showView:sprint$|^sprint/.test(k)&&!sprintActive()));
+  const order=Object.keys(USE_LABELS);_useNames.sort((x,y)=>order.indexOf(x)-order.indexOf(y));return _useNames;
+}
+// Friendly names for the buttons worth counting. Anything not listed here is internal and is never counted or shown.
+const USE_LABELS={
+'showView:today':'Journal tab','showView:entries':'Entries tab','showView:scorecard':'Habits tab','showView:graphs':'Graphs tab','showView:health':'Health tab','showView:workouts':'Workouts tab','showView:rewards':'Rewards (stars) tab','showView:sprint':'Christmas sprint tab','showView:settings':'Style tab',
+'saveSettings:theme':'Change theme','saveSettings:font':'Change writing font','saveSettings:size':'Change text size',
+'toggleMic':'Dictate with the mic','jSetDone':'Mark your one thing done','openDay':'Open a day','stepDay':'Previous / next day','goToday':'Jump back to today','removePhoto':'Remove a photo','removeVideo':'Remove a video','viewPhoto':'View a photo','viewVideo':'Play a video','deleteDay':'Delete a day',
+'entriesShowMore':'Show more entries','calStep':'Calendar: change month','downloadDay':'Download a day','downloadMonth':'Download a month','printMonth':'Print a month','shareDay':'Share a day','shareMonth':'Share a month',
+'startScorecard':'Start a scorecard','saveScorecardRun':'Save a scorecard','rateHabit':'Rate a habit','openHabitsManager':'Manage habits','scAddHabitFromModal':'Add a habit','scAddHabitPrompt':'Add a habit (quick)','renameHabit':'Rename a habit','deleteHabit':'Delete a habit','clearAllHabits':'Clear all habits','setScCadence':'Scorecard: daily / weekly','openScorecardInfo':'About the scorecard',
+'setGraphPeriod:daily':'Graphs: daily','setGraphPeriod:weekly':'Graphs: weekly','setGraphPeriod:monthly':'Graphs: monthly','setGraphPeriod:yearly':'Graphs: yearly',
+'connectHealth':'Connect Fitbit','disconnectHealth':'Disconnect Fitbit','healthSync':'Refresh Fitbit data','healthShiftDay':'Health: previous / next day','setHealthWeek':'Calorie deficit: this week','setHealthMonth':'Calorie deficit: this month','openIntakeEditor':'Type calories eaten','setIntake':'Save calories eaten','toggleFoodReminder':'Evening calories reminder on / off','setFoodReminderTime':'Evening calories reminder time','allowFoodNotifs':'Allow calorie notifications','copyCoachInstruction':'Copy coach instruction','coachDocConnect':'Connect coach doc','coachDocWrite':'Refresh coach doc','coachDocStop':'Stop coach doc',
+'wkStart':'Start a workout','wkNew':'Create a workout','wkOpen':'Open a workout','wkSaveEdit':'Save workout changes','wkDelete':'Delete a workout','wkToggleMute':'Workout sound on / off','wkTogglePause':'Pause a workout','wkNext':'Workout: next','wkPrev':'Workout: previous','wkSkipRest':'Workout: skip rest','wkAddActivity':'Add a workout activity','wkPickPhoto':'Add workout photo','wkPickVideo':'Add workout video','wkSetView':'Workouts: switch view',
+'openAddStarsItem':'Add a star item','openStarsItemMenu':'Edit a star item','saveStarsItem':'Save a star item','openStarsInfo':'How stars work','openLogMenu':'Star log entry menu',
+'sprintOpen':'Open a sprint week','sprintSave':'Save a sprint week','sprintToggleDay':'Tick a sprint reading day','sprintClear':'Clear a sprint week',
+'editReminder':'Edit a reminder','saveReminder':'Save a reminder','openReminderMenu':'Reminder menu','toggleReminderDay':'Reminder weekdays','requestNotifPermission':'Allow notifications',
+'enableDriveSync':'Turn sync on','disableDriveSync':'Turn sync off','driveSyncNow':'Sync now','toggleBkBackup':'Drive backup on / off','bkBackupNow':'Back up to Drive now','bkDisconnect':'Disconnect Drive backup','openBkFolderPicker':'Choose Drive backup folder','exportBackup':'Download full backup','signOut':'Sign out',
+'wpNext':'Wallpaper: next photo','wpPrev':'Wallpaper: previous photo','wpPhotoMenu':'Wallpaper: photo menu','wpRemoveAll':'Wallpaper: remove all'
+};
+function useLabel(k){return USE_LABELS[k]||k;}
+function useDays(d){return Math.round((parseKey(dkey(new Date()))-parseKey(d))/864e5);}
+function useAgo(d){const n=useDays(d);return n<=0?'today':n===1?'yesterday':n+' days ago';}
+function useBlock(){
+  const u=useLoad(),keys=useAllKeys(),days=useDays(u.since);
+  const never=keys.filter(k=>!u.f[k]),stale=[],used=[];
+  Object.keys(u.f).forEach(k=>{if(!keys.includes(k))return;const age=useDays(u.f[k][1]);(age>=30?stale:used).push([k,u.f[k],age]);});
+  used.sort((a,b)=>b[1][0]-a[1][0]);stale.sort((a,b)=>b[2]-a[2]);
+  const li=(arr,f)=>arr.length?`<div class="use-list">${arr.map(f).join('<br/>')}</div>`:'<div class="use-list"><small>None</small></div>';
+  return `<div class="sync-status">Counts the buttons you tap, on this device only. Nothing is synced, backed up or sent anywhere, and no text you write is kept. Counting since ${esc(fmtLong(parseKey(u.since)))} (${days} day${days===1?'':'s'}). A button counts as "never used" only since then.</div>
+    <div class="acc-t" style="font-size:1rem;margin:12px 0 2px">Not used for 30+ days</div>${li(stale,x=>`<b>${esc(useLabel(x[0]))}</b> <small>last ${esc(useAgo(x[1][1]))}</small>`)}
+    <div class="acc-t" style="font-size:1rem;margin:12px 0 2px">Used lately</div>${li(used,x=>`<b>${esc(useLabel(x[0]))}</b> <small>${x[1][0]} tap${x[1][0]===1?'':'s'} · last ${esc(useAgo(x[1][1]))}</small>`)}
+    <div class="acc-t" style="font-size:1rem;margin:12px 0 2px">Never used since counting began</div>${li(never,k=>esc(useLabel(k)))}
+    <div class="set-row"><button class="btn small" onclick="useReset()">Reset counters</button></div>`;
+}
+function useSum(){const u=useLoad(),keys=useAllKeys();return keys.filter(k=>!u.f[k]).length+' never used';}
+async function useReset(){if(!await uiConfirm('This clears the feature counters on this device and starts counting again from today.',{title:'Reset counters?',ok:'Reset'}))return;_use={since:dkey(new Date()),f:{}};useFlush();showView('settings');}
+boot();
 </script>
 </body>
 </html>
