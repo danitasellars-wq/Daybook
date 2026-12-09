@@ -2153,12 +2153,19 @@ const _memo={};
 function memoUser(k,d){const key=userKey(k),raw=localStorage.getItem(key),m=_memo[key];if(m&&m.raw===raw)return m.val;let val=d;try{if(raw)val=JSON.parse(raw);}catch(e){}_memo[key]={raw,val};return val;}
 // Weights you type in (any date) sit on top of Fitbit's and win for that day, so every chart and the coach doc use them. Cached until either changes.
 let _hdC=null;
+// Fitbit's calories burned can run high, so a percentage set in Style (burnAdj) is taken off every day's burn here. Every deficit, chart,
+// prediction and the coach doc then use the corrected figure.
+function burnAdj(){const v=memoUser('settings',{}).burnAdj;return typeof v==='number'&&v>0?Math.min(50,v):0;}
 function healthData(){
-  const base=memoUser('health',{}),wl=memoUser('weight',{});
-  if(!_hdC||_hdC.b!==base||_hdC.w!==wl){
+  const base=memoUser('health',{}),wl=memoUser('weight',{}),adj=burnAdj();
+  if(!_hdC||_hdC.b!==base||_hdC.w!==wl||_hdC.a!==adj){
     const days=base.days||{};let merged=days;const ks=Object.keys(wl);
-    if(ks.length){merged=Object.assign({},days);ks.forEach(k=>{merged[k]=Object.assign({},days[k],{kg:wl[k]});});}
-    _hdC={b:base,w:wl,v:Object.assign({days:{},fetched:0},base,{days:merged})};
+    if(ks.length||adj){
+      merged=Object.assign({},days);
+      if(adj)Object.keys(merged).forEach(k=>{const d=merged[k];if(d&&d.kcal!=null)merged[k]=Object.assign({},d,{kcal:Math.round(d.kcal*(1-adj/100))});});
+      ks.forEach(k=>{merged[k]=Object.assign({},merged[k],{kg:wl[k]});});
+    }
+    _hdC={b:base,w:wl,a:adj,v:Object.assign({days:{},fetched:0},base,{days:merged})};
   }
   return Object.assign({},_hdC.v);
 }
@@ -2452,7 +2459,7 @@ function setHealthMonth(n){healthMonthBack=Math.max(0,Math.min(3,n));showView('h
 function defPeriod(){
   const now=new Date(),todayK=dkey(now),days=healthData().days,keys=[],ext=[];let kind;
   if(healthRange===14){kind='week';const mon=addDays(parseKey(weekMonday(now)),-7*healthWeekBack);for(let i=0;i<7;i++)keys.push(dkey(addDays(mon,i)));}
-  else if(healthRange===30){kind='month';const y=now.getFullYear(),m=now.getMonth()-healthMonthBack,last=new Date(y,m+1,0).getDate();for(let d=1;d<=last;d++)keys.push(dkey(new Date(y,m,d)));
+  else if(healthRange===30){kind='month';const endD=addDays(new Date(now.getFullYear(),now.getMonth(),now.getDate()),-30*healthMonthBack);for(let i=29;i>=0;i--)keys.push(dkey(addDays(endD,-i)));
     // the weekly points use whole Monday-to-Sunday weeks, so the weeks that touch the month's edges are completed from the next/previous month
     const a=parseKey(weekMonday(parseKey(keys[0]))),z=addDays(parseKey(weekMonday(parseKey(keys[keys.length-1]))),6);
     for(let d=a;dkey(d)<=dkey(z);d=addDays(d,1))ext.push(dkey(d));}
@@ -2554,9 +2561,8 @@ function periodDeficitCardHTML(){
     nav=`<div class="hl-day"><button class="icon-btn" onclick="setHealthWeek(${healthWeekBack+1})" ${healthWeekBack>=11?'disabled style="opacity:.3"':''}>‹</button><span>${lbl}${rng}</span><button class="icon-btn" onclick="setHealthWeek(${healthWeekBack-1})" ${healthWeekBack===0?'disabled style="opacity:.3"':''}>›</button></div>`;
     title='Weekly calorie deficit';what='week';span='the week';
   }else if(k==='month'){
-    const mn=parseKey(first).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
-    nav=`<div class="hl-day"><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack+1})" ${healthMonthBack>=3?'disabled style="opacity:.3"':''}>‹</button><span>${healthMonthBack===0?'This month · ':''}${mn}</span><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack-1})" ${healthMonthBack===0?'disabled style="opacity:.3"':''}>›</button></div>`;
-    title='Monthly calorie deficit';what='month';span='the month';
+    nav=`<div class="hl-day"><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack+1})" ${healthMonthBack>=3?'disabled style="opacity:.3"':''}>‹</button><span>${healthMonthBack===0?'Last 30 days · ':''}${fm(first)} – ${fm(last)}</span><button class="icon-btn" onclick="setHealthMonth(${healthMonthBack-1})" ${healthMonthBack===0?'disabled style="opacity:.3"':''}>›</button></div>`;
+    title='30-day calorie deficit';what='month';span='the 30 days';
   }else{
     nav=`<div class="hl-status" style="margin:0 0 6px"><b>${fm(first)} – ${fm(last)}</b> · the whole range</div>`;
     title='Calorie deficit over time';what='range';span='the range';
@@ -2598,6 +2604,7 @@ function renderHealth(el){
   <div class="hl-tiles">${HEALTH_FIELDS.map(f=>{
     let v=d[f.k],sub=f.sub?f.sub(d):'';
     if(v==null&&f.carry){const l=healthLatest(days,f.k,dk);if(l){v=l.v;sub='Logged '+parseKey(l.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'});}}
+    if(f.k==='kcal'&&burnAdj()){const raw=((memoUser('health',{}).days||{})[dk]||{}).kcal;if(raw!=null)sub=`Fitbit says ${raw.toLocaleString('en-GB')} · reduced ${burnAdj()}%`;}
     if(f.k==='kg')return `<div class="hl-tile tap" onclick="openWeightEditor('${dk}')"><div class="l">${f.l}</div><div class="v">${v==null?'—':f.f(v)}</div><div class="s">${sub?sub+' · ':''}tap to ${v==null?'add':'change'}</div></div>`;
     return `<div class="hl-tile"><div class="l">${f.l}</div><div class="v">${v==null?'—':f.f(v)}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
   }).join('')}${(()=>{
@@ -2694,7 +2701,7 @@ function coachWeekText(){
     'DAYBOOK – RECENT HISTORY (FOR MY COACH)',
     `Last updated ${now.toLocaleString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}. Today is ${fd(today)} ${now.getFullYear()}.`,
     "From my Fitbit via Google Health, written automatically by my Daybook app. It covers the last "+WEEKS+" weeks, newest first. Weeks run Monday to Sunday. Today isn't over, so today's activity numbers are partial (sleep is last night's). A missing figure means nothing was recorded.",
-    `Goal: a ${DEFICIT_GOAL} kcal calorie deficit every day (calories burned minus calories eaten).`,
+    `Goal: a ${DEFICIT_GOAL} kcal calorie deficit every day (calories burned minus calories eaten).`+(burnAdj()?` Note: Fitbit's calories burned run high for me, so the burned figures below are Fitbit's reduced by ${burnAdj()}% (my own correction); deficits use these corrected figures.`:''),
     '',
     'WEEK BY WEEK (full days only, today excluded)'
   ];
@@ -3977,6 +3984,8 @@ function renderSettings(el){
 
   ${accHTML('st-coach','Fitbit coach',coachDocSummary().replace('Off','Not set up'),coachBlock())}
 
+  ${accHTML('st-burn','Calories burned',burnAdj()?'Reduced '+burnAdj()+'%':'As Fitbit says',burnBlock())}
+
   ${accHTML('st-usage','Feature use',useSum(),useBlock())}
 
   <details class="acc" ${accOpen('st-data')?'open':''} ontoggle="accToggle('st-data',this.open)"><summary><span class="acc-t">Your data</span><span class="acc-s"></span></summary><div class="acc-b">
@@ -4002,6 +4011,40 @@ function openModal(body,title){
 function closeModal(){
   document.querySelectorAll('#modal-root [data-blob-url]').forEach(el=>{try{URL.revokeObjectURL(el.dataset.blobUrl);}catch(e){}});
   document.getElementById('modal-root').innerHTML='';
+}
+
+// ── CALORIES BURNED CORRECTION ──
+function burnExample(x){
+  const days=memoUser('health',{}).days||{},ks=Object.keys(days).filter(k=>days[k].kcal!=null).sort(),k=ks[ks.length-2]||ks[ks.length-1];
+  if(!k)return 'No Fitbit calories yet.';
+  const raw=days[k].kcal;return `Example, ${ieDayName(k).toLowerCase()}: Fitbit says ${raw.toLocaleString('en-GB')} kcal, Daybook uses ${Math.round(raw*(1-x/100)).toLocaleString('en-GB')} kcal.`;
+}
+// Works out, from your own scale, how much lower the burn would need to be for your logged deficit to match the weight you actually lost.
+function burnSuggest(){
+  const d=wdData(90);if(d.none||d.span<14)return null;
+  const raw=memoUser('health',{}).days||{};let B=0,E=0,n=0;
+  for(const r of d.rows){if(r.k>=d.last.k)break;const rk=(raw[r.k]||{}).kcal,a=healthEaten(r.k);if(rk!=null&&a!=null){B+=rk;E+=a;n++;}}
+  if(n<7||B<=0)return null;
+  const x=(B-E-d.implied)/B;
+  return x<=.02?0:Math.min(40,Math.round(x*100));
+}
+function burnBlock(){
+  const x=burnAdj(),sug=burnSuggest();
+  return `<div class="sync-status">Fitbit's calories-burned figure runs high for many people, which makes your deficit look bigger than it is. Take a percentage off and every deficit, chart and prediction in Daybook uses the lower figure. Your coach doc says it has been adjusted.</div>
+    <div style="margin:12px 0 2px;font-weight:600;font-size:.9rem">Reduce Fitbit's burn by <span id="burn-val">${x}</span>%</div>
+    <input type="range" min="0" max="40" step="1" value="${x}" oninput="burnLive(this.value)" onchange="burnSave(this.value)" aria-label="Reduce calories burned by percent"/>
+    <div class="wp-scale"><span>0% (as Fitbit says)</span><span>40%</span></div>
+    <div class="sync-status" id="burn-ex" style="margin-top:8px">${burnExample(x)}</div>
+    ${sug>0?`<div class="set-row"><button class="btn small" onclick="burnApplySuggest()">Suggest from my scale: about ${sug}%</button></div><div class="sync-status">Worked out from your weights and calories over up to 90 days: how much lower the burn would need to be for your logged deficit to match the weight you actually lost.</div>`
+      :sug===0?`<div class="sync-status">Your scale is tracking your logged deficit, so no reduction is suggested.</div>`
+      :`<div class="sync-status">Once you have 14 days or more of weights and calories logged, Daybook can suggest a figure from your scale.</div>`}`;
+}
+function burnLive(v){const e=document.getElementById('burn-val');if(e)e.textContent=v;const x=document.getElementById('burn-ex');if(x)x.innerHTML=burnExample(+v);}
+function burnSave(v){saveSettings({burnAdj:+v});}
+async function burnApplySuggest(){
+  const sug=burnSuggest();if(!(sug>0))return;
+  if(!await uiConfirm(`Your weights suggest Fitbit's calories burned run about ${sug}% high. Daybook will take ${sug}% off every day's burn from now on. You can change it any time in Style.`,{title:'Reduce burn by '+sug+'%?',ok:'Apply'}))return;
+  saveSettings({burnAdj:sug});showToast(`Burn reduced by ${sug}%`,true);showView(currentView);
 }
 
 // ── STYLE: send to coach switch ──
@@ -4115,7 +4158,8 @@ function weightDeficitChartSVG(rows,f){
 function weightDeficitCardHTML(){
   const d=wdData(),runs=goalRuns(),fa=wdFactor(),fm=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
   const streak=`<div class="def-sum">Goal met <b>${runs.cur} day${runs.cur===1?'':'s'} in a row</b> · best run in the last 90 days: ${runs.best}</div>`;
-  const btns=`<div class="set-row" style="margin:8px 0 10px"><button class="btn small" onclick="openWeightEditor('${dkey(new Date())}')">Add / change a weight</button><button class="btn small" onclick="openIntakeEditor()">Add calories eaten</button></div>`;
+  const sug=burnSuggest(),sugBtn=sug>0&&sug!==burnAdj()?`<button class="btn small" onclick="burnApplySuggest()">Reduce burn by about ${sug}%</button>`:'';
+  const btns=`<div class="set-row" style="margin:8px 0 10px"><button class="btn small" onclick="openWeightEditor('${dkey(new Date())}')">Add / change a weight</button><button class="btn small" onclick="openIntakeEditor()">Add calories eaten</button>${sugBtn}</div>`;
   const head=`<div class="graph-title">Weight and deficit</div><div class="graph-sub">Where your logged calorie deficit should take the scale (about ${KCAL_PER_KG.toLocaleString('en-GB')} kcal a kilo, an estimate) beside your weights, shown as 7-day averages so a heavy or light day doesn't mislead. You can add a weight or calories for any past date.</div>`;
   if(d.none)return `<div class="graph-card">${head}${streak}<div class="empty-note" style="padding:18px 6px">No weight logged in this period yet. Add one (Fitbit's scale weights also appear here) and the line starts from it.</div>${btns}</div>`;
   const sgn=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
@@ -4557,7 +4601,7 @@ const USE_LABELS={
 'sprintOpen':'Open a sprint week','sprintSave':'Save a sprint week','sprintToggleDay':'Tick a sprint reading day','sprintClear':'Clear a sprint week',
 'editReminder':'Edit a reminder','saveReminder':'Save a reminder','openReminderMenu':'Reminder menu','toggleReminderDay':'Reminder weekdays','requestNotifPermission':'Allow notifications',
 'enableDriveSync':'Turn sync on','disableDriveSync':'Turn sync off','driveSyncNow':'Sync now','toggleBkBackup':'Drive backup on / off','bkBackupNow':'Back up to Drive now','bkDisconnect':'Disconnect Drive backup','openBkFolderPicker':'Choose Drive backup folder','exportBackup':'Download full backup','signOut':'Sign out',
-'coachSendToggle':'Send to coach on / off','openWeightEditor':'Add / change a weight','weSave':'Save a weight','stepSugShift':'Fitbit step suggestion: change day','claimStepStars':'Claim step stars','earnOnDate':'Earn stars on another date','openWeeklyReview':'Weekly review','wrShift':'Weekly review: change week','wrSaveNote':'Save weekly review notes','wrAddReminder':'Add Sunday review reminder','openWkLog':'Log a past workout','wkLogSave':'Save a logged workout','wkHistMenu':'Workout history menu','wkClaimStars':'Claim workout stars',
+'burnSave':'Reduce Fitbit burn','burnApplySuggest':'Burn adjustment from my scale','coachSendToggle':'Send to coach on / off','openWeightEditor':'Add / change a weight','weSave':'Save a weight','stepSugShift':'Fitbit step suggestion: change day','claimStepStars':'Claim step stars','earnOnDate':'Earn stars on another date','openWeeklyReview':'Weekly review','wrShift':'Weekly review: change week','wrSaveNote':'Save weekly review notes','wrAddReminder':'Add Sunday review reminder','openWkLog':'Log a past workout','wkLogSave':'Save a logged workout','wkHistMenu':'Workout history menu','wkClaimStars':'Claim workout stars',
 'wpNext':'Wallpaper: next photo','wpPrev':'Wallpaper: previous photo','wpPhotoMenu':'Wallpaper: photo menu','wpRemoveAll':'Wallpaper: remove all'
 };
 function useLabel(k){return USE_LABELS[k]||k;}
