@@ -31,6 +31,7 @@ body.wp-on .graph-card,body.wp-on .hl-tile,body.wp-on .hl-err,body.wp-on .hl-nud
 body.wp-on :is(.section-title,.section-sub,.day-dow,.day-date,.today-jump,.field-label,.cal-title,.cal-dow,.cal-stats,.hl-sec,.hl-status,.hl-day,.def-legend,.sp-day,.sp-note,.empty-note){text-shadow:0 0 .4em var(--bg),0 0 .12em var(--bg)}
 body.wp-on header,body.wp-on #bottom-nav{background:color-mix(in srgb,var(--bg) 97%,transparent)}
 input[type=range]{width:100%;accent-color:var(--accent)}
+.line-chart .dot.wd-raw{opacity:.45}
 .wr-sec{font-size:.64rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
 .wr-row{display:flex;justify-content:space-between;gap:14px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:.9rem}
 .wr-row b{font-weight:600;text-align:right}
@@ -4070,50 +4071,66 @@ function goalRuns(){
   if(!done)cur=run;
   return {cur,best};
 }
-function wdData(){
+// Single weigh-ins swing by a kilo or more with water alone, so both ends are compared as 7-day averages of your readings, not single days.
+function wdData(n){
+  n=n||healthRange;
   const days=healthData().days,t=new Date(),today=dkey(t),keys=[];
-  for(let i=healthRange-1;i>=0;i--)keys.push(dkey(addDays(t,-i)));
-  const logged=keys.filter(k=>days[k]&&days[k].kg!=null);
-  if(!logged.length)return {keys,none:true};
-  const a=logged[0],w0=days[a].kg;let cum=0,missed=0,counted=0;const rows=[];
+  for(let i=n-1;i>=0;i--)keys.push(dkey(addDays(t,-i)));
+  const readings=keys.filter(k=>days[k]&&days[k].kg!=null);
+  if(!readings.length)return {keys,none:true};
+  const back=(k,m)=>dkey(addDays(parseKey(k),-m));
+  const trend=k=>{const rs=readings.filter(x=>x<=k&&x>=back(k,6));return rs.length?rs.reduce((a,x)=>a+days[x].kg,0)/rs.length:null;};
+  const wk1=readings.filter(k=>k<=dkey(addDays(parseKey(readings[0]),6))),a=wk1[wk1.length-1],w0=trend(a);
+  let cum=0,missed=0;const rows=[];
   keys.forEach(k=>{
     if(k<a)return;
     const d=days[k]||{};
-    rows.push({k,act:d.kg!=null?d.kg:null,exp:w0-cum/KCAL_PER_KG,cum});
-    if(k<today){const ate=healthEaten(k);if(d.kcal!=null&&ate!=null){cum+=d.kcal-ate;counted++;}else missed++;}
+    rows.push({k,act:d.kg!=null?d.kg:null,tr:trend(k),exp:w0-cum/KCAL_PER_KG,cum});
+    if(k<today){const ate=healthEaten(k);if(d.kcal!=null&&ate!=null)cum+=d.kcal-ate;else missed++;}
   });
-  const lastIdx=(()=>{for(let i=rows.length-1;i>=0;i--)if(rows[i].act!=null)return i;return 0;})(),L=rows[lastIdx];
-  return {keys,rows,w0,a,last:L,lastW:L.act,expAtLast:L.exp,cumAtLast:L.cum,missed,counted};
+  const e=readings[readings.length-1],L=rows.find(r=>r.k===e)||rows[rows.length-1];
+  const span=Math.round((parseKey(L.k)-parseKey(a))/864e5),implied=(w0-L.tr)*KCAL_PER_KG;
+  return {keys,rows,w0,a,last:L,trendEnd:L.tr,cumAtLast:L.cum,missed,span,implied,ratio:L.cum>0?implied/L.cum:null};
 }
-function weightDeficitChartSVG(rows){
+// How much of your logged deficit the scale actually shows, over up to 90 days. Used to draw a more realistic "adjusted" line.
+function wdFactor(){
+  const d=wdData(90);
+  if(d.none||d.span<14||!(d.cumAtLast>3000)||d.ratio==null)return null;
+  return {f:Math.max(.1,Math.min(1.5,d.ratio)),days:d.span};
+}
+function weightDeficitChartSVG(rows,f){
   const W=320,H=180,padL=36,padR=10,padT=12,padB=30,n=rows.length,vals=[];
-  rows.forEach(r=>{vals.push(r.exp);if(r.act!=null)vals.push(r.act);});
+  const w0=rows[0].exp,adj=r=>w0-(w0-r.exp)*f;
+  rows.forEach(r=>{vals.push(r.exp);if(r.act!=null)vals.push(r.act);if(r.tr!=null)vals.push(r.tr);if(f)vals.push(adj(r));});
   let min=Math.floor((Math.min(...vals)-.3)*2)/2,max=Math.ceil((Math.max(...vals)+.3)*2)/2;if(max-min<1)max=min+1;if(Math.round((max-min)*2)%2)max+=.5; // an even number of half-kilos, so the middle grid line is a round number
   const plotW=W-padL-padR,plotH=H-padT-padB,x=i=>padL+(n===1?plotW/2:(i/(n-1))*plotW),y=v=>padT+plotH-((v-min)/(max-min))*plotH;
   let g='';for(let i=0;i<=2;i++){const gv=min+(max-min)*(i/2),gy=y(gv);g+=`<line class="grid" x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}"/><text class="yl" x="${padL-4}" y="${gy+3}" text-anchor="end">${gv.toFixed(1)}</text>`;}
-  const exp=rows.map((r,i)=>`${i?'L':'M'}${x(i)},${y(r.exp)}`).join(' ');
-  let act='',pen=false;rows.forEach((r,i)=>{if(r.act==null)return;act+=`${pen?'L':'M'}${x(i)},${y(r.act)} `;pen=true;});
-  const dots=n>45?'':rows.map((r,i)=>r.act!=null?`<circle class="dot" cx="${x(i)}" cy="${y(r.act)}" r="3.5"/>`:'').join('');
+  const path=fn=>{let d='',pen=false;rows.forEach((r,i)=>{const v=fn(r);if(v==null){pen=false;return;}d+=`${pen?'L':'M'}${x(i)},${y(v)} `;pen=true;});return d;};
+  const dots=n>45?'':rows.map((r,i)=>r.act!=null?`<circle class="dot wd-raw" cx="${x(i)}" cy="${y(r.act)}" r="2.6"/>`:'').join('');
   const step=Math.ceil(n/6);
   const xl=rows.map((r,i)=>{if(n>6&&i!==n-1&&(i%step!==0||n-1-i<step))return '';return `<text class="xl" x="${x(i)}" y="${H-10}" text-anchor="middle">${esc(bucketLabel(r.k,'daily'))}</text>`;}).join('');
-  const pts=rows.map((r,i)=>[Math.round(x(i)*10)/10,Math.round(y(r.act!=null?r.act:r.exp)*10)/10,bucketTip(r.k,'daily'),(r.act!=null?`Scale ${r.act.toFixed(1)} kg · `:'')+`deficit predicts ${r.exp.toFixed(1)} kg`]);
-  return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}<path class="ln ln-target" d="${exp}"/><path class="ln" d="${act}"/>${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
+  const pts=rows.map((r,i)=>[Math.round(x(i)*10)/10,Math.round(y(r.tr!=null?r.tr:r.exp)*10)/10,bucketTip(r.k,'daily'),(r.act!=null?`Reading ${r.act.toFixed(1)} · `:'')+(r.tr!=null?`trend ${r.tr.toFixed(1)} · `:'')+`logged deficit predicts ${r.exp.toFixed(1)}`+(f?` · adjusted ${adj(r).toFixed(1)}`:'')+' kg']);
+  return `<div class="lc-wrap" data-w="${W}" data-pts="${esc(JSON.stringify(pts))}"><svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="xMidYMid meet">${g}<path class="ln ln-target" d="${path(r=>r.exp)}"/>${f?`<path class="ln ln-target part" style="stroke:var(--accent)" d="${path(adj)}"/>`:''}<path class="ln" d="${path(r=>r.tr)}"/>${dots}${xl}<circle class="dot-hi" r="5" cx="-20" cy="-20"/></svg><div class="lc-tip"></div></div>`;
 }
 function weightDeficitCardHTML(){
-  const d=wdData(),runs=goalRuns(),fm=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const d=wdData(),runs=goalRuns(),fa=wdFactor(),fm=k=>parseKey(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
   const streak=`<div class="def-sum">Goal met <b>${runs.cur} day${runs.cur===1?'':'s'} in a row</b> · best run in the last 90 days: ${runs.best}</div>`;
   const btns=`<div class="set-row" style="margin:8px 0 10px"><button class="btn small" onclick="openWeightEditor('${dkey(new Date())}')">Add / change a weight</button><button class="btn small" onclick="openIntakeEditor()">Add calories eaten</button></div>`;
-  const head=`<div class="graph-title">Weight and deficit</div><div class="graph-sub">Where your calorie deficit should take the scale (about ${KCAL_PER_KG.toLocaleString('en-GB')} kcal a kilo, an estimate) beside the weights you have logged. You can add a weight or calories for any past date.</div>`;
+  const head=`<div class="graph-title">Weight and deficit</div><div class="graph-sub">Where your logged calorie deficit should take the scale (about ${KCAL_PER_KG.toLocaleString('en-GB')} kcal a kilo, an estimate) beside your weights, shown as 7-day averages so a heavy or light day doesn't mislead. You can add a weight or calories for any past date.</div>`;
   if(d.none)return `<div class="graph-card">${head}${streak}<div class="empty-note" style="padding:18px 6px">No weight logged in this period yet. Add one (Fitbit's scale weights also appear here) and the line starts from it.</div>${btns}</div>`;
-  const chg=d.lastW-d.w0,pred=-d.cumAtLast/KCAL_PER_KG,gap=d.lastW-d.expAtLast;
   const sgn=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
-  const first=d.rows.findIndex(r=>r.act!=null);
-  let lines=`<div class="def-sum">Scale: <b>${sgn(chg)} kg</b> since ${fm(d.a)} (${d.w0.toFixed(1)} → ${d.lastW.toFixed(1)})</div>`;
-  lines+=`<div class="def-sum">Deficit adds up to <b>${fkcal(d.cumAtLast)} kcal</b>, about <b>${sgn(pred)} kg</b></div>`;
-  if(d.last.k!==d.a)lines+=`<div class="def-sum" style="color:var(--muted)">${Math.abs(gap)<.15?'The scale is tracking your deficit.':gap>0?`The scale is ${gap.toFixed(1)} kg higher than the deficit predicts.`:`The scale is ${(-gap).toFixed(1)} kg lower than the deficit predicts.`}${d.missed?` ${d.missed} day${d.missed===1?'':'s'} had no calories burned or eaten and count as zero.`:''}</div>`;
+  const chg=d.trendEnd-d.w0,pred=-d.cumAtLast/KCAL_PER_KG;
+  let lines=`<div class="def-sum">Scale trend: <b>${sgn(chg)} kg</b> since ${fm(d.a)} (${d.w0.toFixed(1)} → ${d.trendEnd.toFixed(1)})</div>`;
+  lines+=`<div class="def-sum">Logged deficit adds up to <b>${fkcal(d.cumAtLast)} kcal</b>, about <b>${sgn(pred)} kg</b></div>`;
+  if(fa){
+    const pc=Math.round(fa.f*100),nm=Math.round(fa.f*(d.cumAtLast/Math.max(1,d.span)));
+    lines+=pc>=90&&pc<=115
+      ?`<div class="def-sum" style="color:var(--muted)">Over the last ${fa.days} days the scale is tracking your logged deficit well.</div>`
+      :`<div class="def-sum" style="color:var(--muted)">Over the last ${fa.days} days the scale has shown about <b>${pc}%</b> of your logged deficit. That is very common: Fitbit's calories-burned figure runs high for many people and food is easy to under-log. The dotted line shows what to expect at that rate.</div>`;
+  }else if(d.missed||d.span<14)lines+=`<div class="def-sum" style="color:var(--muted)">${d.span<14?'Fourteen days or more of weights and calories are needed before Daybook can tell how closely the scale follows your logged deficit.':''}${d.missed?` ${d.missed} day${d.missed===1?'':'s'} had no calories burned or eaten and count as zero.`:''}</div>`;
   return `<div class="graph-card">${head}
-    <div class="def-legend"><span><i class="lg-target"></i>Predicted from deficit</span><span><i></i>Logged weight</span></div>
-    ${streak}${lines}${weightDeficitChartSVG(d.rows)}${btns}</div>`;
+    <div class="def-legend"><span><i></i>7-day weight trend</span><span><i class="lg-target"></i>Predicted from logged deficit</span>${fa?`<span><i style="border-top:2px dotted var(--accent)"></i>Adjusted to your scale</span>`:''}<span><b class="lg-dot"></b>weigh-ins</span></div>
+    ${streak}${lines}${weightDeficitChartSVG(d.rows,fa?fa.f:null)}${btns}</div>`;
 }
 
 // ── FITBIT STEP SUGGESTION (a suggestion only: stars are for things you did on purpose) ──
